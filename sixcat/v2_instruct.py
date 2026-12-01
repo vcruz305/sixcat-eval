@@ -1,9 +1,11 @@
 """challenge-v2 Instruct: stacked, deterministic output constraints.
 
 v1 Instruct uses IFEval items with one to three constraints drawn from a
-small, heavily trained-on set. v2 items stack four to six checks per prompt
-(the two JSON items bundle theirs into one typed-shape check) and add structural checks IFEval does not have (per-line word counts,
-acrostics, exact word totals, unique words, typed JSON shapes, number sums).
+small, heavily trained-on set. v2 items stack 3 to 6 checks per prompt, chosen so
+that they interact (a forbidden letter with exact word counts, an acrostic with a per-line word
+sequence), and add structural checks IFEval does not have (per-line word counts and word-count
+sequences, acrostics, exact word totals, strictly increasing word lengths, unique words, typed JSON
+shapes, number sums).
 
 Every `v2:` checker is pure Python with no language detection, so a verdict
 cannot change with a library version. v1 checkers are reused through
@@ -32,8 +34,8 @@ V2_INSTRUCTION_IDS = frozenset({
     "v2:char_count", "v2:char_occurrences", "v2:forbidden_chars", "v2:integers_sum",
     "v2:json_object", "v2:line_count", "v2:line_endings", "v2:line_regex", "v2:line_starts",
     "v2:max_word_length", "v2:no_lowercase", "v2:no_uppercase", "v2:nth_word", "v2:paragraphs",
-    "v2:required_order", "v2:starts_with", "v2:unique_words", "v2:word_count", "v2:word_ladder",
-    "v2:words_per_line",
+    "v2:required_order", "v2:starts_with", "v2:unique_words", "v2:word_count", "v2:word_count_sequence",
+    "v2:word_ladder", "v2:words_per_line", "v2:increasing_word_length",
 })
 
 _FENCE = re.compile(r"^```[\w-]*\s*$")
@@ -119,6 +121,16 @@ def check_v2(inst_id: str, kwargs: dict[str, Any], response: str) -> bool:
             start, step = int(kw["start"]), int(kw["step"])
             return bool(lines) and all(
                 len(words_of(line)) == start + index * step for index, line in enumerate(lines))
+        if inst_id == "v2:word_count_sequence":
+            counts = [int(count) for count in kw["counts"]]
+            return bool(counts) and len(lines) == len(counts) and all(
+                len(words_of(line)) == count for line, count in zip(lines, counts))
+        if inst_id == "v2:increasing_word_length":
+            for line in lines:
+                lengths = [len(bare(word)) for word in words_of(line)]
+                if len(lengths) < 2 or any(a >= b for a, b in zip(lengths, lengths[1:])):
+                    return False
+            return bool(lines)
         if inst_id == "v2:word_count":
             return _relation(len(words_of(text)), str(kw["relation"]), int(kw["n"]))
         if inst_id == "v2:char_count":

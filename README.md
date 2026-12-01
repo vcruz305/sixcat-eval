@@ -10,11 +10,11 @@
 
 SixCat is a daily regression check for local models, quantizations and provider-served models, not another benchmark that takes all afternoon.
 
-**Current release: [v0.8.3 — All 120 items with local Code execution](https://github.com/vcruz305/sixcat-eval/releases/tag/v0.8.3).** Evaluate the model behind Hermes using its existing authentication, or let one Hermes model operate a deterministic run against another.
+**Current release: [v0.9.0: challenge-v2 is the default 120](https://github.com/vcruz305/sixcat-eval/releases/tag/v0.9.0).** Evaluate the model behind Hermes using its existing authentication, or let one Hermes model operate a deterministic run against another.
 
 ## How it works
 
-Standard mode keeps the frozen `challenge-v1` selection: 20 items in each category, with the hardest-first ordering retained within each category. Categories dispatch round-robin through one bounded concurrent pool so a time-limited run does not finish Knowledge and Math while never reaching Tools.
+Standard mode runs 20 items in each category from the default `challenge-v2` selection; `--profile challenge-v1` runs the frozen original selection, with its hardest-first ordering within each category. Categories dispatch round-robin through one bounded concurrent pool so a time-limited run does not finish Knowledge and Math while never reaching Tools.
 
 ## Historical results
 
@@ -22,7 +22,7 @@ Standard mode keeps the frozen `challenge-v1` selection: 20 items in each catego
 
 Public scores posted by [Victor (@ViC305)](https://x.com/ViC305) are transcribed in [Posted results](docs/posted-results.md). The v0.5.1 receipts stay on that archived page. The posted GLM-5.3 88.3 slice is a different run from the archived 91.7 receipt, and the posted Qwen3.8-27B board rows are different setups from the archived EXL3 4.00bpw 75.0 receipt.
 
-Sorted by overall, highest first. Every figure is copied from [Posted results](docs/posted-results.md).
+Sorted by overall, highest first. Every figure is copied from [Posted results](docs/posted-results.md). These are `challenge-v1` (or earlier) scores; they are not comparable with default `challenge-v2` runs.
 
 | date (PT) | model | overall | decode tok/s | precision | hardware / serving | weights (HF) | sixcat | n | post |
 |---|---|---:|---|---|---|---|---|---|---|
@@ -107,7 +107,7 @@ python -m sixcat \
   --out results/my-model-q4.json
 ```
 
-No `--full` or extra dataset download is needed. This requests **120 scored items**, plus one unscored thinking probe. `--concurrency 1` remains the conservative default. Use 2 for a memory-tight server or 4 when the endpoint has parallel capacity. More concurrent requests are not guaranteed to help every model or GPU, and increase simultaneous KV-cache demand. SixCat does not resize, restart, or reconfigure your server.
+No `--full` or extra dataset download is needed. This requests **120 scored items** from the default `challenge-v2` selection, plus one unscored thinking probe; add `--profile challenge-v1` for the original 120. `--concurrency 1` remains the conservative default. Use 2 for a memory-tight server or 4 when the endpoint has parallel capacity. More concurrent requests are not guaranteed to help every model or GPU, and increase simultaneous KV-cache demand. SixCat does not resize, restart, or reconfigure your server.
 
 For llama.cpp, provision enough server parallel slots (`--parallel` / `-np`). For vLLM, its scheduler must have capacity for the requested sequences (`--max-num-seqs`), with sufficient KV-cache headroom. Check the runtime's own configuration rather than assuming four clients means four GPU lanes. [llama.cpp server documentation](https://github.com/ggml-org/llama.cpp/tree/master/tools/server) · [vLLM serving documentation](https://docs.vllm.ai/en/latest/cli/serve/).
 
@@ -175,18 +175,19 @@ EvalPlus export does **not** install or run EvalPlus and does not claim a HumanE
 
 #### Full mode really is optional
 
-`--full` selects **884 items**: 400 Knowledge, 100 Math, 100 Truth, 100 Instruct, 164 Code and 20 Tools. `--skip-code-exec` reduces full mode to 720. Full mode still has the time cap; only `--full --max-minutes 0` removes it. The separately bundled 541-row IFEval source is not an extra full-mode category.
+`--full` (with `--profile challenge-v1`) selects **884 items**: 400 Knowledge, 100 Math, 100 Truth, 100 Instruct, 164 Code and 20 Tools. `--skip-code-exec` reduces full mode to 720. Full mode still has the time cap; only `--full --max-minutes 0` removes it. The separately bundled 541-row IFEval source is not an extra full-mode category.
 
-### Harder opt-in selection: challenge-v2 (unreleased on main)
+### Selections: challenge-v2 (default) and challenge-v1
+
+Since v0.9.0 the default 120 is **challenge-v2**: reviewed ten-option MMLU-Pro Knowledge, original code-verified Math, TruthfulQA superstition and myth traps with shuffled answer positions, Instruct prompts with interacting constraints, original Code problems with large hidden inputs, and an 18-tool Tools set. It exists because Math, Tools and Code had saturated on the original selection, and an always-"A" strategy scored 100 on its Truth category.
 
 ```bash
-python -m sixcat --base-url http://127.0.0.1:8085/v1 --model my-model \
-  --profile challenge-v2 --concurrency 4 --max-minutes 30 --out results/my-model.v2.json
+# the original 120, unchanged: Community Results, --full, and comparisons with older results
+python -m sixcat --profile challenge-v1 --base-url http://127.0.0.1:8085/v1 --model my-model \
+  --concurrency 4 --max-minutes 30 --out results/my-model.v1.json
 ```
 
-`--profile challenge-v2` swaps in a harder 120: ten-option MMLU-Pro Knowledge, original multi-step Math, Truth with shuffled answer positions, stacked-constraint Instruct, original Code problems with large hidden inputs, and an 18-tool Tools set. It exists because Math, Tools and Code had saturated on `challenge-v1`.
-
-It is **opt-in and uncalibrated**: no model panel has been run against it yet. v2 scores are not comparable with v1 scores, are not eligible for Community Results, and need their own result files. The default run, its 120 items and its benchmark fingerprint are unchanged. Details and limits: [challenge-v2](docs/challenge-v2.md).
+v2 and v1 scores are not comparable, and v0.9.0 v2 scores are not comparable with results from the first, unreleased version of v2. v2 is screened against one model family, not yet calibrated across a panel, and is not eligible for Community Results. `challenge-v1`, its 120 items and its benchmark fingerprint are unchanged. Details and limits: [challenge-v2](docs/challenge-v2.md).
 
 ### Stdio harness transport
 
@@ -202,7 +203,7 @@ For detailed info, read:
 
 - [Posted SixCat results](docs/posted-results.md) — Public score transcription, marker definitions, and extract notes for the tables above.
 - [Score contract](docs/scoring.md) — Category sources and verdicts, parser v5, and first-response resume.
-- [challenge-v2](docs/challenge-v2.md) — The harder opt-in selection: what is in each category, how it was built and verified, and what it does not do yet.
+- [challenge-v2](docs/challenge-v2.md) — The default selection: what is in each category, how it was built, screened and verified, and its limits.
 - [Hermes and Nous Portal](docs/hermes.md) — Install, inspect, smoke, run, and a Hermes model operating the benchmark.
 - [Qualify Nous Portal models from Hermes](docs/hermes-nous.md) — Catalog name resolution, environment setup, troubleshooting, and the copyable controller prompt.
 - [Adaptive concurrency and serving-speed benchmark](docs/serving-speed.md) — Concurrency knee selection and the decode, balanced, and prefill speed suite.
@@ -213,9 +214,10 @@ For detailed info, read:
 
 ### Community Results
 
-**Unreleased on `main`.** After a completed standard run, submit a public result
-only with your approval: **Submit PR · Preview submission · Keep private**.
-All 120 questions, including local Code execution, remain the default.
+After a completed `--profile challenge-v1` run, submit a public result only with
+your approval: **Submit PR · Preview submission · Keep private**. All 120
+questions, including local Code execution, are required. Community Results
+accept `challenge-v1` results only.
 
 Each contribution adds one allowlisted results JSON and its generated table row.
 Model/source, quant format and precision, inference engine, API wrapper, versions,

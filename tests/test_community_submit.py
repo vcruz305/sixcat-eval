@@ -122,4 +122,5 @@ def test_package_registry_schema_and_version_unchanged():
     root=Path(__file__).resolve().parents[1]
     assert c.load_registry()['benchmarks']
     assert json.loads((root/'sixcat/community.schema.json').read_text())['properties']['schema']['const']==c.SCHEMA
-    assert 'Unreleased on `main`' in (root/'README.md').read_text()
+    readme=(root/'README.md').read_text()
+    assert 'Unreleased on `main`' not in readme and 'Community Results\naccept `challenge-v1` results only.' in readme

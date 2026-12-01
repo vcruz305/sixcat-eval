@@ -951,7 +951,7 @@ class TestPolicyCliWiring(unittest.TestCase):
             patch("sixcat.__main__.run_battery", return_value={}),
             patch("sixcat.__main__.render_table", return_value="ok"),
         ):
-            rc = main([
+            rc = main(["--profile", "challenge-v1", 
                 "--model", "reasoning-model", "--policy", "strict",
                 "--thinking", "on", "--log", "ignored.jsonl", "--no-resume",
             ])
@@ -972,7 +972,7 @@ class TestPolicyCliWiring(unittest.TestCase):
             patch("sixcat.__main__.render_table", return_value="ok"),
         ):
             rc = main(
-                [
+                ["--profile", "challenge-v1", 
                     "--model",
                     "unknown-model",
                     "--policy",
@@ -1021,7 +1021,7 @@ class TestPolicyCliWiring(unittest.TestCase):
             patch("sixcat.__main__.render_table", return_value="ok"),
         ):
             rc = main(
-                [
+                ["--profile", "challenge-v1", 
                     "--model",
                     "ornith-nomtp",
                     "--policy",
@@ -1095,7 +1095,7 @@ class TestPolicyCliWiring(unittest.TestCase):
             patch("sixcat.__main__.render_table", return_value="ok"),
         ):
             rc = main(
-                [
+                ["--profile", "challenge-v1", 
                     "--model",
                     "ornith-aeon-35b",
                     "--policy",
@@ -1135,7 +1135,7 @@ class TestPolicyCliWiring(unittest.TestCase):
             patch("sixcat.__main__.render_table", return_value="ok"),
         ):
             rc = main(
-                [
+                ["--profile", "challenge-v1", 
                     "--model",
                     "test-model",
                     "--log",

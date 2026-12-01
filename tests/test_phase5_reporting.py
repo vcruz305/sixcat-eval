@@ -229,7 +229,7 @@ class TestBothCliCombinedReport(unittest.TestCase):
                 contextlib.redirect_stdout(stdout),
             ):
                 rc = main(
-                    [
+                    ["--profile", "challenge-v1", 
                         "--model",
                         "ornith-nomtp",
                         "--policy",

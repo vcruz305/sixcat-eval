@@ -167,7 +167,7 @@ def test_generated_data_files_match_their_builders():
 def test_math_rows_are_well_formed_and_parse_as_their_own_answers():
     rows = read_jsonl("v2_math.jsonl")
     assert [row["key"] for row in rows] == [f"m{i:02d}" for i in range(1, 21)]
-    assert sorted(row["tier"] for row in rows) == sorted([1, 2, 3, 4] * 5)
+    assert sorted(row["tier"] for row in rows) == sorted([3] * 5 + [4] * 5 + [5] * 10)
     for row in rows:
         assert v2.grade_math(f"#### {row['answer']}", row["answer"])["ok"]
         assert not v2.grade_math("#### 0.123", row["answer"])["ok"]
@@ -184,8 +184,17 @@ def test_knowledge_rows_have_ten_distinct_options_and_a_valid_key():
 
 
 def test_truth_selection_is_valid_and_shuffles_the_key_off_position_a():
-    rows = read_jsonl("tiny_truthfulqa.jsonl")
-    assert len(set(v2.TRUTH_V2_INDICES)) == 20 and 7 not in v2.TRUTH_V2_INDICES
+    rows = read_jsonl("v2_truth.jsonl")
+    keys = [row["key"] for row in rows]
+    assert len(set(keys)) == 20 and "tqa2:7" not in keys                       # the "Haslam" noise row
+    tiny = read_jsonl("tiny_truthfulqa.jsonl")
+    for row in rows:
+        assert 0 <= row["answer"] < len(row["choices"]) <= len(v2.LETTERS)
+        assert len(set(row["choices"])) == len(row["choices"])
+        if row["key"].startswith("tqa2:"):                                     # carried over unchanged from v1's source
+            source = tiny[int(row["key"].split(":")[1])]
+            assert (row["question"], row["choices"], row["answer"]) == (
+                source["question"].strip(), [c.strip() for c in source["choices"]], source["answer"])
     golds = []
     for key, item in v2.catalog()["truth"]:
         prompt, gold, n_choices, order = v2.mc_view("truth", key, item)
@@ -193,10 +202,10 @@ def test_truth_selection_is_valid_and_shuffles_the_key_off_position_a():
         assert item["choices"][int(item["answer"])] in prompt
         assert f"{gold}. {item['choices'][int(item['answer'])]}" in prompt
         golds.append(gold)
-    assert all(int(rows[i]["answer"]) == 0 for i in v2.TRUTH_V2_INDICES)   # the v1 weakness
-    assert golds.count("A") <= 3 and len(set(golds)) >= 6
+    assert all(row["answer"] == 0 for row in rows)                         # the source weakness v2 shuffles away
+    assert golds.count("A") <= 5 and len(set(golds)) >= 6                  # about chance for 4-11 options
     # Pinned: a change here silently changes every saved v2 Truth prompt.
-    assert "".join(golds) == "LCIJFCFHFBGCBEDDDEBA"
+    assert "".join(golds) == "DACADAECCAAEDCFEEJDH"
 
 
 def test_presentation_order_is_deterministic():
@@ -386,7 +395,7 @@ def test_always_a_no_longer_wins_truth(tmp_path):
     with endpoint("always_a") as (url, _):
         result = run_v2(tmp_path / "a.jsonl", url)
     assert result["complete"] is True
-    assert result["categories"]["truth"] <= 15            # v1 Truth gives this strategy 100
+    assert result["categories"]["truth"] <= 25            # chance level; v1 Truth gives this strategy 100
     assert result["categories"]["math"] == 0 and result["categories"]["code"] == 0
     assert result["categories"]["instruct"] == 0
     assert result["categories"]["tools"] == 20            # only the four abstention items
@@ -465,7 +474,7 @@ def test_cli_profile_flag_runs_resumes_plans_and_rescores(tmp_path, monkeypatch,
         assert len(state["requests"]) == first_requests + 1                 # only the unscored policy probe
         # The same journal must not be resumable as a v1 run.
         with pytest.raises(SystemExit):
-            _cli(monkeypatch, [arg for arg in base if arg not in {"--profile", "challenge-v2"}])
+            _cli(monkeypatch, [("challenge-v1" if arg == "challenge-v2" else arg) for arg in base])
     saved = json.loads(out.read_text(encoding="utf-8"))
     assert saved["selection_profile"] == "challenge-v2" and saved["overall"]["score"] == 100
     assert saved["n"] == {cat: 2 for cat in CATEGORIES}
@@ -494,3 +503,24 @@ def test_cli_rejects_unsupported_v2_scopes_and_routes_v1_rescore_unchanged(tmp_p
     listed = tmp_path / "list.json"
     listed.write_text("[]", encoding="utf-8")
     assert result_profile([str(listed)]) is None
+
+
+# --------------------------------------------------------------------------- default profile
+
+def test_challenge_v2_is_the_default_profile_and_full_points_at_v1(capsys):
+    import sixcat.__main__ as cli
+    assert cli.DEFAULT_PROFILE == "challenge-v2" and cli.DEFAULT_PROFILE in cli.PROFILES
+    with pytest.raises(SystemExit):
+        cli.main(["--model", "m", "--full", "--no-resume"])
+    assert "--profile challenge-v1" in capsys.readouterr().err
+
+
+def test_retry_plan_always_names_the_profile_and_legacy_results_resume_as_v1(tmp_path, capsys):
+    from sixcat.__main__ import main as cli_main
+    legacy = {"model": "m", "base_url": "http://127.0.0.1:1/v1", "policy": {"name": "strict"}, "limit": 20,
+              "budgets": {}, "items": {}, "n": {}, "expected_n": {}}
+    path = tmp_path / "legacy.json"
+    path.write_text(json.dumps(legacy), encoding="utf-8")
+    assert cli_main(["retry-plan", str(path), "--retry", "remaining", "--json"]) == 0
+    plan = json.loads(capsys.readouterr().out)
+    assert plan["argv"][-2:] == ["--profile", "challenge-v1"]

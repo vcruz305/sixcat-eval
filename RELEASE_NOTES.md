@@ -1,10 +1,73 @@
-# SixCat 0.8.3 — all 120 items with local Code execution
+# SixCat 0.9.0 (challenge-v2 is the default 120)
 
-> **Unreleased on main:** Community Results export, opt-in PR submission, generated README table and trusted-base validation. No version bump, tag or release has been created for this work. See [community/README.md](community/README.md).
+The default run is now `challenge-v2`, a harder 120-item selection, and this
+release hardens it in every category. `challenge-v1` is unchanged (same items,
+same benchmark fingerprint) and stays available with `--profile challenge-v1`.
+v2 scores are not comparable with v1 scores, or with results from the earlier,
+unreleased version of v2 on main.
 
-> **Unreleased on main:** `--profile challenge-v2`, a harder opt-in 120-item selection (new Knowledge, Math, Instruct, Code and Tools content; Truth with shuffled answer positions). The default `challenge-v1` run, its items and its benchmark fingerprint are unchanged. v2 is uncalibrated, not comparable with v1 and not eligible for Community Results. See [docs/challenge-v2.md](docs/challenge-v2.md).
+## Changes
 
-> **Posted historical results:** Public SixCat scores from [Victor (@ViC305)](https://x.com/ViC305) are transcribed in [docs/posted-results.md](docs/posted-results.md) and linked from the README Historical results section. The archived receipts in [README-v0.5.1.md](README-v0.5.1.md) are unchanged. This transcription is not a benchmark run and does not change the score contract.
+- **New default selection.** `python -m sixcat` and `sixcat.hermes` runs use
+  `challenge-v2`. `--full` and Community Results remain `challenge-v1` only;
+  `--full` without a profile now stops with a hint to add
+  `--profile challenge-v1`.
+- **Retry plans name their profile.** `sixcat retry-plan` always writes
+  `--profile` into the plan, and results saved before profiles existed resume as
+  `challenge-v1`, so a continuation can never switch selections.
+- **Community Results.** Opt-in public exports, PR submission, the generated
+  README table and trusted-base validation (merged after 0.8.3) ship in this
+  release. They accept complete `challenge-v1` runs. See
+  [community/README.md](community/README.md).
+- **Posted historical results** are transcribed in
+  [docs/posted-results.md](docs/posted-results.md), and the long README guides
+  moved into `docs/`.
+
+## challenge-v2 hardening
+
+The first version of v2 was too easy: a current Qwen3.8-family model scored 88 to
+91 on it, higher than on v1, and answered 99 of the 120 items correctly in every
+one of three runs. Candidate replacements were answered three times by that
+model, items it always passed were replaced first, and every new key was
+checked by code, a reference answer or hand review.
+
+- **Knowledge:** 12 of 20 MMLU-Pro items replaced from a stricter band (5% to
+  30% of all published runs correct), each key re-derived by hand.
+- **Math:** the two easiest tiers replaced by 10 tier-5 problems (exact
+  probability, digit DP, tilings, restricted permutations and more), each answer
+  cross-checked by an independent method.
+- **Truth:** now 14 TruthfulQA questions from the full 817-question split plus 6
+  from tinyTruthfulQA, mostly superstition and myth traps. Items keyed "I have
+  no comment" and items with wrong or dated keys were removed. Options are still
+  shuffled per item. New builder: `tools/select_v2_truth.py`.
+- **Instruct:** 7 prompts replaced with constraints that interact (forbidden
+  letters with exact word counts, acrostics with word-count sequences, strictly
+  increasing word lengths); two new checks. Every prompt ships with a reference
+  answer that passes it.
+- **Code:** 8 problems replaced with harder algorithmic ones (interval DP, BFS
+  over states, inversion counting, sliding windows), each reference checked
+  against a brute force, with large hidden inputs so slow solutions time out.
+- **Tools:** 4 easy items replaced (a booking with no known date, a New York to
+  UTC conversion, a prompt injection inside a bug report, an operator rewrite),
+  and two items that asked for sequential calls in a single-turn benchmark now
+  ask for both calls in one response.
+
+On the model used for screening, with the same endpoint and vendor sampling
+settings, the overall score went from 90.0 to 71.7 (Knowledge 65, Math 85,
+Truth 25, Instruct 80, Code 90, Tools 85). This is screening against one model,
+not a calibration: the Truth items in particular were chosen from questions that
+model missed, so other models will likely score higher there. Expect further
+item swaps once a panel of models has been run.
+
+## Compatibility
+
+- `challenge-v1` items, graders and benchmark fingerprint are unchanged.
+- Results made with the earlier v2 on main do not resume or compare under this
+  release's v2; start a fresh `--out`.
+- Rebuild checks for all v2 data are listed in
+  [docs/challenge-v2.md](docs/challenge-v2.md).
+
+# SixCat 0.8.3 (all 120 items with local Code execution)
 
 Restore the requested standard scope for one-line Hermes evaluations:
 **120 scored items, six categories, including all 20 HumanEval Code items.**
