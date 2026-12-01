@@ -71,7 +71,7 @@ class TestBothPolicyCli(unittest.TestCase):
                 contextlib.redirect_stdout(stdout),
             ):
                 rc = main(
-                    [
+                    ["--profile", "challenge-v1", 
                         "--model",
                         "ornith-nomtp",
                         "--policy",
@@ -147,7 +147,7 @@ class TestBothPolicyCli(unittest.TestCase):
                     patch("sixcat.__main__.render_table", return_value="ok"),
                     contextlib.redirect_stdout(io.StringIO()),
                 ):
-                    rc = main(["--model", "ornith-nomtp", "--policy", "both", "--limit", "1", "--no-resume"])
+                    rc = main(["--profile", "challenge-v1", "--model", "ornith-nomtp", "--policy", "both", "--limit", "1", "--no-resume"])
 
                 self.assertEqual(rc, 0)
                 expected = (
@@ -198,7 +198,7 @@ class TestBothPolicyCli(unittest.TestCase):
                 contextlib.redirect_stderr(stderr),
             ):
                 rc = main(
-                    [
+                    ["--profile", "challenge-v1", 
                         "--model",
                         "ornith-nomtp",
                         "--policy",
@@ -256,7 +256,7 @@ class TestBothPolicyCli(unittest.TestCase):
                 self.assertRaisesRegex(RuntimeError, "policy probe failed.*vendor"),
             ):
                 main(
-                    [
+                    ["--profile", "challenge-v1", 
                         "--model",
                         "ornith-nomtp",
                         "--policy",

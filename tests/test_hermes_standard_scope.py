@@ -98,9 +98,9 @@ def test_hermes_cli_standard_scope_executes_local_code(monkeypatch, tmp_path, sk
 
     monkeypatch.setitem(sys.modules, "agent.auxiliary_client", SimpleNamespace(call_llm=fixture_call))
     out = tmp_path / "result.json"
-    # Deliberately omit --limit and --full: verify the actual standard defaults.
+    # Deliberately omit --limit and --full: verify the actual standard v1 defaults.
     argv = ["run", "--runtime-provider", "nous", "--runtime-model", target.model, "--",
-            "--policy", "strict", "--thinking", "on", "--concurrency", "1",
+            "--profile", "challenge-v1", "--policy", "strict", "--thinking", "on", "--concurrency", "1",
             "--max-minutes", "1", "--artifact-id", "scope-fixture", "--out", str(out), "--no-resume"]
     if skip_code:
         argv.append("--skip-code-exec")

@@ -29,6 +29,7 @@ from .run import CATEGORIES, render_table, retry_plan_from_result, run_battery
 from .selection import SELECTION_FINGERPRINT, SELECTION_PROFILE
 
 PROFILES = (SELECTION_PROFILE, "challenge-v2")
+DEFAULT_PROFILE = "challenge-v2"
 
 
 def parse_budget_overrides(specs: list[str]) -> dict[str, int]:
@@ -180,10 +181,9 @@ def _run_main(argv: list[str]) -> int:
     p.add_argument(
         "--profile",
         choices=PROFILES,
-        default=SELECTION_PROFILE,
-        help="Item selection. challenge-v1 (default) is the frozen standard 120. challenge-v2 is a harder, "
-        "opt-in 120 with different content; its scores are not comparable with v1 and are not eligible "
-        "for Community Results.",
+        default=DEFAULT_PROFILE,
+        help="Item selection. challenge-v2 (default) is the harder 120. challenge-v1 is the frozen original "
+        "120 that Community Results and --full use; v1 and v2 scores are not comparable.",
     )
     p.add_argument(
         "--max-minutes",
@@ -272,7 +272,8 @@ def _run_main(argv: list[str]) -> int:
         try:
             check_limit(None if args.full else args.limit)
         except ValueError as exc:
-            p.error(str(exc))
+            hint = f"; --full runs the v1 corpus, add --profile {SELECTION_PROFILE}" if args.full else ""
+            p.error(f"{exc}{hint}")
     if args.ctx is not None and args.ctx <= 0:
         p.error("--ctx must be a positive token count")
     if args.concurrency < 1:
@@ -556,10 +557,13 @@ def _retry_plan_main(argv: list[str]) -> int:
         if not isinstance(document, dict):
             raise ValueError("result must be a JSON object")
         plan = retry_plan_from_result(document, retry=args.retry, result_path=str(args.result))
-        profile = document.get("selection_profile")
-        if profile in PROFILES and profile != SELECTION_PROFILE:
-            # The v1 plan builder does not know about profiles; a v2 journal only resumes under v2.
-            plan["argv"].extend(["--profile", profile])
+        # Always explicit: the CLI default is challenge-v2, and a journal only resumes under the profile
+        # that wrote it. Results from before profiles existed are challenge-v1. (run.py is part of the
+        # approved v1 fingerprint, so this lives here rather than in the v1 plan builder.)
+        profile = document.get("selection_profile") or SELECTION_PROFILE
+        if profile not in PROFILES:
+            raise ValueError(f"unknown selection_profile {profile!r}")
+        plan["argv"].extend(["--profile", profile])
     except (OSError, json.JSONDecodeError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2

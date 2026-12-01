@@ -80,7 +80,7 @@ class TestPhase3CliWiring(unittest.TestCase):
             patch("sixcat.__main__.run_battery", return_value={}) as run_battery,
             patch("sixcat.__main__.render_table", return_value="ok"),
         ):
-            rc = main(["--model", "ornith-nomtp", "--log", "ignored.jsonl", "--no-resume"])
+            rc = main(["--profile", "challenge-v1", "--model", "ornith-nomtp", "--log", "ignored.jsonl", "--no-resume"])
 
         self.assertEqual(rc, 0)
         client_args = client_type.call_args.args
@@ -111,7 +111,7 @@ class TestPhase3CliWiring(unittest.TestCase):
             patch("sixcat.__main__.render_table", return_value="ok"),
         ):
             rc = main(
-                ["--model", "ornith-nomtp", "--log", "ignored.jsonl", "--no-resume", "--ctx", "32768"]
+                ["--profile", "challenge-v1", "--model", "ornith-nomtp", "--log", "ignored.jsonl", "--no-resume", "--ctx", "32768"]
             )
 
         self.assertEqual(rc, 0)

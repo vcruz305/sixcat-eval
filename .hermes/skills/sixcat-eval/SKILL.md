@@ -1,7 +1,7 @@
 ---
 name: sixcat-eval
 description: Run Sixcat from a provider and model name.
-version: 0.8.3
+version: 0.9.0
 author: Victor Cruz (vcruz305), Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
@@ -49,8 +49,11 @@ user input. Use an explicit user override whenever one is supplied.
 3. Use profile `current`, policy `strict`, thinking `on`, `--limit 20`,
    `--concurrency 1`, and `--max-minutes 30`, unless overridden. Generate a unique
    filesystem-safe model/timestamp RUN_ID and JSON/JSONL paths automatically.
-4. Run **all 120 items across all six categories**, including all 20 HumanEval
-   Code items. **Code execution is enabled by default.** Execute and test the
+4. Run **all 120 items across all six categories**, including all 20 Code
+   items, from the default `challenge-v2` selection. Add `--profile challenge-v1`
+   only when the user asks for the original selection, a comparison with older
+   v1 results, full mode, or a Community Results submission (v1 only).
+   **Code execution is enabled by default.** Execute and test the
    generated Python locally on the machine running Sixcat, using its existing
    interpreter and guarded subprocess checker. A separate container, VM or
    isolation approval is not a prerequisite. Do not add `--skip-code-exec`,
@@ -172,6 +175,9 @@ actual model server. If no target is reachable, report that prerequisite.
 
 - Standard run: `--limit 20 --max-minutes 30` means **20 scored items per
   category**, about 120 scored rows total. It never means 20 per source dataset.
+- Selection: `challenge-v2` is the default since 0.9.0; `--profile challenge-v1`
+  is the original 120. Scores from the two are not comparable, and v1 is the
+  only selection `--full` and Community Results accept.
 - Current scorer/parser identity: `v5`; older `v2`/`v3`/`v4` receipts are readable
   but non-comparable to parser-v5 runs.
 - Vendor-recommended temperature/settings use seed `1` for repeatability when a
@@ -332,7 +338,7 @@ clarify(
       'choices': [
         '⭐ Standard (recommended) — 20 per category, ~120 scored rows, 30-minute cap',
         '⚡ Quick — 10 per category, ~60 scored rows, 30-minute cap',
-        '📚 Full — all 884 shipped rows, 30-minute cap unless explicitly uncapped',
+        '📚 Full — all 884 shipped challenge-v1 rows (adds --profile challenge-v1), 30-minute cap unless explicitly uncapped',
         '🔢 Custom — choose a per-category limit'
       ]
     },
@@ -573,7 +579,7 @@ warnings; they do not make an otherwise complete 120-item run ineligible. Hidden
 or unrevealed thinking traces are not a probe failure. Keep the files and flags.
 
 If `timed_out` is true or `continuation.remaining` is nonzero, ask one
-option-only `clarify`. For completed 120-item runs, offer Community Results
+option-only `clarify`. For completed 120-item `challenge-v1` runs, offer Community Results
 before optional failure-retry diagnostics; wrong answers do not block publication. Do not suggest a full
 `--no-resume` rerun. Reuse the same `--out` and `--log`, omit `--no-resume`,
 and add one `--retry` flag so the new rows merge into the existing receipt:
@@ -590,8 +596,11 @@ from the rewritten JSON and label `diagnostics.overall` separately as a latest-a
 
 ### Public Community Results after completion
 
-After reporting an eligible completed standard run, offer **Submit PR**, **Preview
-submission**, and **Keep private** using one `clarify` with choices. Low scores
+After reporting an eligible completed standard `challenge-v1` run, offer **Submit
+PR**, **Preview submission**, and **Keep private** using one `clarify` with choices.
+Results from the default `challenge-v2` selection are not eligible: do not offer
+publication for them; say once that Community Results accept `challenge-v1` runs
+and that one can be run with `--profile challenge-v1` if the user wants a public row. Low scores
 are eligible: wrong answers are not missing items. Do not ask a failure-retry
 question instead merely because some scored answers were wrong. The complete
 120-item first-response result, including all 20 locally executed Code items,

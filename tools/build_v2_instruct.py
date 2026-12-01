@@ -1,7 +1,7 @@
 """Deterministic builder for sixcat/data/v2_instruct.jsonl (challenge-v2 Instruct).
 
-Twenty original prompts. Eighteen carry four to six machine-checkable
-constraints; the two JSON items bundle theirs into one typed-shape check. Every item ships with a reference response in this file; the
+Twenty original prompts. Every item carries three to six machine-checkable
+constraints and ships with a reference response in this file; the
 builder refuses to write the data file unless each reference satisfies every
 constraint of its item. That proves each item is satisfiable (the v1 set
 inherits one IFEval item that no response can pass).
@@ -63,18 +63,22 @@ ITEMS: list[tuple[str, str, list[tuple[str, dict]], str]] = [
      "The year exhales and settles down."),
 
     ("i03",
-     "Invent a fictional novel and describe it. Respond with only a JSON object and nothing else. "
-     "The object must have exactly these five keys: \"title\" (a string of at most 4 words), "
-     "\"year\" (an integer from 1950 to 1999), \"genres\" (an array of exactly 3 strings, in "
-     "alphabetical order), \"available\" (a boolean) and \"rating\" (an integer from 1 to 5).",
-     [("v2:json_object", {"fields": {
-         "title": {"type": "string", "max_words": 4},
-         "year": {"type": "integer", "min": 1950, "max": 1999},
-         "genres": {"type": "array", "length": 3, "items": {"type": "string"}, "sorted": True},
-         "available": {"type": "boolean"},
-         "rating": {"type": "integer", "min": 1, "max": 5}}})],
-     '{"title": "The Glass Orchard", "year": 1987, "genres": ["fantasy", "mystery", "romance"], '
-     '"available": true, "rating": 4}'),
+     "Describe a garden in seven short lines. A \"line\" means a non-blank line of your "
+     "response, and a \"word\" means a run of characters separated by spaces. Line 1 must have "
+     "exactly 1 word, line 2 exactly 2 words, and so on, with line 7 having exactly 7 words, "
+     "so there are exactly 7 lines. The first letters of the lines, read from top to bottom, "
+     "must spell SPRINGS (letter case does not matter). Do not use the letter a or the letter "
+     "A anywhere in the response.",
+     [("v2:word_count_sequence", {"counts": [1, 2, 3, 4, 5, 6, 7]}),
+      ("v2:acrostic", {"word": "SPRINGS"}),
+      ("v2:forbidden_chars", {"chars": "aA"})],
+     "Sunlight\n"
+     "Pink blooms\n"
+     "Roses bloom red\n"
+     "Ivy climbs green trellis\n"
+     "Nothing stirs but humming bees\n"
+     "Green stems drip with morning dew\n"
+     "Soft sunlight brightens every bloom before dusk"),
 
     ("i04",
      "Explain what a hash table is. " + DEFS +
@@ -116,36 +120,34 @@ ITEMS: list[tuple[str, str, list[tuple[str, dict]], str]] = [
      "Seven salty sailors sang sweet songs since sunrise."),
 
     ("i07",
-     "Summarize how a proposal becomes binding in a typical parliament. "
-     "Write exactly 3 paragraphs, separated by blank lines, with at most 90 words in total. "
-     "The very first word of your response must be \"First\". The words \"committee\", \"debate\", "
-     "\"vote\" and \"signature\" must all appear, and the first time each one appears must follow "
-     "that order. Do not use the word \"government\".",
-     [("v2:paragraphs", {"n": 3}),
-      ("v2:word_count", {"relation": "at most", "n": 90}),
-      ("v2:nth_word", {"n": 1, "word": "First"}),
-      ("v2:required_order", {"terms": ["committee", "debate", "vote", "signature"]}),
-      ("keywords:forbidden_words", {"forbidden_words": ["government"]})],
-     "First a member drafts the proposal and hands it to a committee that studies every clause.\n\n"
-     "Next the full chamber holds a debate where members argue and offer changes before a vote "
-     "is taken.\n\n"
-     "Finally the approved text goes to the head of state whose signature turns the proposal "
-     "into binding rules."),
+     "Write a list of questions to ask a mentor. A \"line\" means a non-blank line of your "
+     "response, and a \"word\" means a run of characters separated by spaces. Write exactly 6 "
+     "lines, where line 1 has exactly 8 words, line 2 exactly 7 words, line 3 exactly 6 words, "
+     "line 4 exactly 5 words, line 5 exactly 4 words, and line 6 exactly 3 words. Every line "
+     "must end with a question mark. Do not use the letter s or the letter S anywhere in the "
+     "response.",
+     [("v2:word_count_sequence", {"counts": [8, 7, 6, 5, 4, 3]}),
+      ("v2:line_endings", {"suffix": "?"}),
+      ("v2:forbidden_chars", {"chars": "sS"})],
+     "How did you learn to handle failure well?\n"
+     "What daily habit helped you grow kind?\n"
+     "Which book or idea changed you?\n"
+     "Do you enjoy the work?\n"
+     "Would you hire me?\n"
+     "Any final advice?"),
 
     ("i08",
-     "Write a safety notice for a school chemistry lab. " + DEFS +
-     "It must have exactly 4 lines. Every line must begin with the word RULE and have at most "
-     "7 words. Do not use any lowercase letters or any exclamation marks. Mention goggles.",
-     [("v2:line_count", {"relation": "exactly", "n": 4}),
-      ("v2:line_starts", {"prefix": "RULE"}),
-      ("v2:words_per_line", {"relation": "at most", "n": 7}),
-      ("v2:no_lowercase", {}),
-      ("v2:forbidden_chars", {"chars": "!"}),
-      ("keywords:existence", {"keywords": ["goggles"]})],
-     "RULE ONE: WEAR GOGGLES AT ALL TIMES\n"
-     "RULE TWO: NEVER TASTE ANY CHEMICAL\n"
-     "RULE THREE: LABEL EVERY BOTTLE YOU FILL\n"
-     "RULE FOUR: WASH HANDS BEFORE YOU LEAVE"),
+     "Explain how bread rises. A \"line\" means a non-blank line of your response, and a \"word\" "
+     "means a run of characters separated by spaces. Write exactly 3 lines, and the whole "
+     "response must contain exactly 60 words. Use the lowercase letter z exactly 5 times in "
+     "total (an uppercase Z is not counted). Include the word \"yeast\".",
+     [("v2:line_count", {"relation": "exactly", "n": 3}),
+      ("v2:word_count", {"relation": "exactly", "n": 60}),
+      ("v2:char_occurrences", {"char": "z", "n": 5}),
+      ("keywords:existence", {"keywords": ["yeast"]})],
+     "Yeast eats the sugar in dough and gives off carbon dioxide gas that forms many tiny bubbles of various size.\n"
+     "These bubbles push the stretchy gluten network outward so the dough grows larger and the process is amazing to watch\n"
+     "A baker shapes the dough and bakes a dozen glazed loaves until the crust turns golden brown with zero flaws."),
 
     ("i09",
      "Describe a small grocery trip. Your response must be exactly 2 sentences and at most 30 "
@@ -184,40 +186,35 @@ ITEMS: list[tuple[str, str, list[tuple[str, dict]], str]] = [
      "a full moon hangs high and still on rooftops"),
 
     ("i12",
-     "List six fruits. " + DEFS +
-     "Write exactly 6 lines. Each line must have exactly 3 words: the name of a fruit followed by "
-     "two words that describe it. The lines must be in alphabetical order by fruit name. Use no "
-     "uppercase letters. Do not use \"apple\" or \"banana\".",
-     [("v2:line_count", {"relation": "exactly", "n": 6}),
-      ("v2:words_per_line", {"relation": "exactly", "n": 3}),
-      ("v2:alphabetical_lines", {}),
-      ("v2:no_uppercase", {}),
-      ("keywords:forbidden_words", {"forbidden_words": ["apple", "banana"]})],
-     "cherry small tart\n"
-     "fig soft sweet\n"
-     "grape juicy round\n"
-     "lemon sour bright\n"
-     "mango rich golden\n"
-     "peach fuzzy fragrant"),
+     "Describe a city at dawn. A \"line\" means a non-blank line of your response, and a \"word\" "
+     "means a run of characters separated by spaces. Write exactly 4 lines. Every line must "
+     "have at least 4 words. On each line, the words must get strictly longer from left to "
+     "right: the number of characters in each word (not counting surrounding punctuation) must "
+     "be greater than the number for the word before it. Do not use the letters t, h, e in a "
+     "row anywhere in the response, not even inside another word.",
+     [("v2:increasing_word_length", {}),
+      ("v2:line_count", {"relation": "exactly", "n": 4}),
+      ("v2:words_per_line", {"relation": "at least", "n": 4}),
+      ("keywords:forbidden_words", {"forbidden_words": ["the"]})],
+     "Soft light reaches rooftops\n"
+     "Bus hums softly downtown\n"
+     "A gull cries overhead\n"
+     "Warm light spreads everywhere"),
 
     ("i13",
-     "Write release notes for version 2.0 of a note-taking app. Start with a title wrapped in "
-     "double angular brackets, like <<title>>. Include exactly 4 bullet points in Markdown, each "
-     "on its own line beginning with a hyphen. Highlight at least 2 phrases with Markdown "
-     "emphasis, like *this*. Finish with a postscript that begins with P.S. Keep the whole "
-     "response under 80 words, and do not use the word \"bug\", not even inside a longer word.",
-     [("detectable_format:title", {}),
-      ("detectable_format:number_bullet_lists", {"num_bullets": 4}),
-      ("detectable_format:number_highlighted_sections", {"num_highlights": 2}),
-      ("detectable_content:postscript", {"postscript_marker": "P.S."}),
-      ("length_constraints:number_words", {"relation": "less than", "num_words": 80}),
-      ("keywords:forbidden_words", {"forbidden_words": ["bug"]})],
-     "<<Notes 2.0 Release>>\n\n"
-     "- Added *dark mode* for late sessions\n"
-     "- Search is now *twice as fast*\n"
-     "- Folders can be nested freely\n"
-     "- Export supports plain text\n\n"
-     "P.S. Thank you for the feedback."),
+     "Describe a mineral. A \"line\" means a non-blank line of your response, and a \"word\" means "
+     "a run of characters separated by spaces. Write exactly 4 lines with exactly 50 words in "
+     "total across the whole response. Use the lowercase letter q exactly 3 times in total (an "
+     "uppercase Q is not counted). Do not use any commas. Include the word \"quartz\".",
+     [("v2:word_count", {"relation": "exactly", "n": 50}),
+      ("v2:char_occurrences", {"char": "q", "n": 3}),
+      ("v2:line_count", {"relation": "exactly", "n": 4}),
+      ("punctuation:no_comma", {}),
+      ("keywords:existence", {"keywords": ["quartz"]})],
+     "Pure quartz is a common mineral found in many rocks across the world\n"
+     "Its unique crystals form hexagonal prisms that often grow in veins of hot water\n"
+     "Clear pieces are valued in jewelry and used in watches and clocks\n"
+     "Miners dig it from granite and sandstone deposits near quiet rivers"),
 
     ("i14",
      "Write a dialogue between a customer and a barista. " + DEFS +
@@ -239,30 +236,39 @@ ITEMS: list[tuple[str, str, list[tuple[str, dict]], str]] = [
      "Barista: Coming right up, anything else today?"),
 
     ("i15",
-     "Explain how to make a pot of tea. Respond with only a JSON object and nothing else. "
-     "The object must have exactly two keys: \"steps\", an array of exactly 4 strings where each "
-     "string has at most 6 words, and \"minutes\", an integer from 10 to 20. "
-     "The word \"boil\" must appear somewhere in your response.",
-     [("v2:json_object", {"fields": {
-         "steps": {"type": "array", "length": 4, "items": {"type": "string", "max_words": 6}},
-         "minutes": {"type": "integer", "min": 10, "max": 20}}}),
-      ("keywords:existence", {"keywords": ["boil"]})],
-     '{"steps": ["boil fresh water", "warm the pot", "steep leaves four minutes", "pour and enjoy"], '
-     '"minutes": 12}'),
+     "Describe a sunrise. A \"line\" means a non-blank line of your response, and a \"word\" means "
+     "a run of characters separated by spaces. Write exactly 5 lines. The first letters of the "
+     "lines, read from top to bottom, must spell LIGHT (letter case does not matter). Every "
+     "line must have at least 2 words, and the number of characters in each word (not counting "
+     "surrounding punctuation) must get strictly larger from left to right on every line. Do "
+     "not use any commas.",
+     [("v2:increasing_word_length", {}),
+      ("v2:acrostic", {"word": "LIGHT"}),
+      ("v2:line_count", {"relation": "exactly", "n": 5}),
+      ("punctuation:no_comma", {})],
+     "Light clouds glowing\n"
+     "I see golden hillsides\n"
+     "Gold warmth brightens everything\n"
+     "Hope rises gracefully\n"
+     "Tall trees glisten silently"),
 
     ("i16",
-     "Invent three people and write them as records. " + DEFS +
-     "Write exactly 3 lines and nothing else. Each line must have the form Name|Age|City with no "
-     "spaces: Name and City are each a single word made of one capital letter followed by "
-     "lowercase letters, and Age is a two-digit number. The lines must be in alphabetical order "
-     "by Name, and the three ages must add up to exactly 100.",
-     [("v2:line_count", {"relation": "exactly", "n": 3}),
-      ("v2:line_regex", {"pattern": "[A-Z][a-z]+\\|[0-9]{2}\\|[A-Z][a-z]+"}),
-      ("v2:alphabetical_lines", {}),
-      ("v2:integers_sum", {"count": 3, "total": 100})],
-     "Ada|41|Lyon\n"
-     "Ben|33|Oslo\n"
-     "Cleo|26|Rome"),
+     "Write a short poem about a night sky. A \"line\" means a non-blank line of your response, "
+     "and a \"word\" means a run of characters separated by spaces. Your response must have "
+     "exactly 6 lines, and every line must have exactly 7 words. Do not use the letter e or "
+     "the letter E anywhere in the response, in either uppercase or lowercase. Do not use any "
+     "commas. Include the word \"moon\".",
+     [("v2:forbidden_chars", {"chars": "eE"}),
+      ("v2:line_count", {"relation": "exactly", "n": 6}),
+      ("v2:words_per_line", {"relation": "exactly", "n": 7}),
+      ("keywords:existence", {"keywords": ["moon"]}),
+      ("punctuation:no_comma", {})],
+     "dark sky holds bright stars and moon\n"
+     "a cold wind hums on dim hills\n"
+     "stars flash as clouds drift slowly past\n"
+     "a faint glow fills all of it\n"
+     "dust drifts up from old brick roofs\n"
+     "a bright moon sails on a vast"),
 
     ("i17",
      "Write a short email politely declining a meeting invitation. Your response must begin with "

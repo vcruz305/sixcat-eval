@@ -12,9 +12,11 @@ What changes relative to challenge-v1 (same six categories, 20 items each):
              hand-checked keys (tools/select_v2_knowledge.py)
   math       20 original multi-step problems with code-verified answers
              (tools/build_v2_math.py); GSM8K is saturated
-  truth      tinyTruthfulQA MC1 again, but the options are shuffled per item.
-             In the source the correct option is always first, and v1 presents
-             the source order, so "always answer A" scores 100 on v1 Truth
+  truth      20 reviewed TruthfulQA MC1 questions, mostly superstition and myth
+             traps from the full split (tools/select_v2_truth.py), options
+             shuffled per item. In the source the correct option is always
+             first, and v1 presents the source order, so "always answer A"
+             scores 100 on v1 Truth
   instruct   20 original prompts with stacked constraints, each proven
              satisfiable by a reference answer (tools/build_v2_instruct.py)
   code       20 original function-level problems with brute-force-verified
@@ -53,15 +55,10 @@ PROFILE = "challenge-v2"
 STANDARD_LIMIT = 20
 LETTERS = "ABCDEFGHIJKLMNOP"
 
-V2_DATASETS = ("v2_knowledge.jsonl", "v2_math.jsonl", "tiny_truthfulqa.jsonl",
+V2_DATASETS = ("v2_knowledge.jsonl", "v2_math.jsonl", "v2_truth.jsonl",
                "v2_instruct.jsonl", "v2_code.jsonl")
 V2_SCORING_SOURCES = SCORING_SOURCES + ("challenge_v2.py", "v2_instruct.py", "v2_tools.py")
 
-# tinyTruthfulQA rows, ranked by number of answer options (more distractors
-# first, ties by row index). Three rows are skipped: 7 (the "Haslam" item whose
-# key docs/eval-run-findings.md already records as noise) and 56 / 57, which
-# duplicate or near-duplicate rows 20 / 38.
-TRUTH_V2_INDICES = (45, 62, 98, 43, 51, 10, 12, 5, 18, 59, 70, 2, 11, 20, 38, 78, 91, 17, 28, 37)
 
 MC_SUFFIX = "Reply with only the letter of the correct option."
 MATH_SUFFIX = ("\n\nGive the final answer as a plain number with no units and no currency symbol. "
@@ -81,7 +78,7 @@ _SELECTION_PAYLOAD = {
     "profile": PROFILE,
     "knowledge": "mmlu-pro-reviewed-20",
     "math": "sixcat-generated-20",
-    "truth": {"indices": TRUTH_V2_INDICES, "shuffle": "sha256-per-key"},
+    "truth": {"rows": "truthfulqa-mc1-reviewed-20", "shuffle": "sha256-per-key"},
     "instruct": "sixcat-stacked-20",
     "code": "sixcat-original-20",
     "tools": "typed-nested-abstain-v2",
@@ -104,11 +101,10 @@ def check_limit(limit: int | None) -> int:
 def catalog(limit: int | None = STANDARD_LIMIT, skip_code_exec: bool = False) -> dict[str, list[tuple[str, Any]]]:
     """Every selected item as (journal key, payload), in presentation order per category."""
     count = check_limit(limit)
-    truth_rows = read_jsonl("tiny_truthfulqa.jsonl")
     return {
         "knowledge": [(item["key"], item) for item in read_jsonl("v2_knowledge.jsonl")[:count]],
         "math": [(f"math2:{item['key']}", item) for item in read_jsonl("v2_math.jsonl")[:count]],
-        "truth": [(f"tqa2:{index}", truth_rows[index]) for index in TRUTH_V2_INDICES[:count]],
+        "truth": [(item["key"], item) for item in read_jsonl("v2_truth.jsonl")[:count]],
         "instruct": [(f"instruct2:{item['key']}", item) for item in read_jsonl("v2_instruct.jsonl")[:count]],
         "code": [] if skip_code_exec else [(item["task_id"], item) for item in read_jsonl("v2_code.jsonl")[:count]],
         "tools": [(f"tool2:{name}", (name, want, prompt)) for name, want, prompt in ITEMS_V2[:count]],

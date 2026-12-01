@@ -1,11 +1,10 @@
 """Deterministic builder for sixcat/data/v2_math.jsonl (challenge-v2 Math).
 
-Twenty original problems in four tiers of five:
+Twenty original problems in three tiers:
 
-  tier 1  long multi-step word problems with distractors
-  tier 2  rates, mixtures, work-backwards and linear systems
   tier 3  counting, number theory and lattice paths
   tier 4  probability and long exact simulation
+  tier 5  harder counting, probability and exact computation; answers cross-checked
 
 Every answer is computed by code, and wherever a second method exists the answer
 is cross-checked by brute force or simulation before the row is emitted. Nothing
@@ -20,11 +19,14 @@ Python versions.
 from __future__ import annotations
 
 import argparse
+import datetime
 import itertools
 import json
 import math
 import sys
+from collections import defaultdict
 from fractions import Fraction
+from functools import lru_cache
 from pathlib import Path
 
 OUT = Path(__file__).resolve().parents[1] / "sixcat" / "data" / "v2_math.jsonl"
@@ -72,295 +74,6 @@ def number(value) -> str:
 
 def comma(value: int) -> str:
     return f"{value:,}"
-
-
-# ----------------------------------------------------------------------------- tier 1
-
-def m01(rng: LCG):
-    booklets = rng.randint(55, 95)
-    pages_each = rng.choice([32, 36, 40, 48])
-    discount = rng.choice([5, 8, 10, 12])
-    tax = rng.choice([4, 5, 6, 8])
-    delivery = rng.choice([15, 20, 25, 35])
-    pages = booklets * pages_each
-    if pages <= 2000:
-        raise Retry
-    printing = (Fraction(12, 100) * 500 + Fraction(9, 100) * 1500 + Fraction(7, 100) * (pages - 2000))
-    subtotal = printing + Fraction(7, 2) * booklets
-    if abs(subtotal - 500) < 5:
-        raise Retry
-    discounted = subtotal * (1 - Fraction(discount, 100)) if subtotal > 500 else subtotal
-    total = discounted * (1 + Fraction(tax, 100)) + delivery
-    question = (
-        f"A print shop charges $0.12 per page for the first 500 pages of an order, $0.09 per page for "
-        f"pages 501 through 2,000, and $0.07 per page for every page after page 2,000. Binding costs "
-        f"$3.50 per booklet. A school orders {booklets} booklets of {pages_each} pages each as a single "
-        f"order. If the subtotal (printing plus binding) is more than $500, the shop takes {discount}% off "
-        f"the subtotal. Sales tax of {tax}% is then charged on the amount after any discount, and a flat "
-        f"${delivery} delivery fee is added after tax (the delivery fee is not taxed). The shop's van can "
-        f"carry 40 boxes of 50 booklets each. What is the total amount the school pays, in dollars?"
-    )
-    return question, money(total)
-
-
-def m02(rng: LCG):
-    wage = rng.randint(18, 32)
-    week1 = rng.randint(44, 52)
-    sunday = rng.randint(3, 6)
-    week2 = rng.randint(33, 39)
-    withheld = rng.choice([12, 15, 18, 20])
-    fee = rng.choice([25, 30, 35, 40])
-    gross = (40 * wage + Fraction(3, 2) * wage * (week1 - 40) + 2 * wage * sunday) + week2 * wage
-    net = gross * (1 - Fraction(withheld, 100)) - fee
-    question = (
-        f"Dana earns ${wage} per hour. In any week, hours worked Monday through Saturday beyond the "
-        f"first 40 are paid at 1.5 times her hourly rate. Hours worked on a Sunday are paid at double "
-        f"her hourly rate and do not count toward the 40-hour threshold. In week one she works "
-        f"{week1} hours Monday through Saturday and {sunday} hours on Sunday. In week two she works "
-        f"{week2} hours Monday through Saturday and does not work on Sunday. {withheld}% of her total "
-        f"gross pay for the two weeks is withheld for taxes, and after that a ${fee} union fee is "
-        f"deducted. Her coworker Sam earns $2 more per hour than Dana. How many dollars does Dana take "
-        f"home for the two weeks?"
-    )
-    return question, money(net)
-
-
-def _tank_time(capacity, start, rate_a, rate_b, b_on_at, drain, drain_level):
-    """Exact event simulation. Returns (time, order of events)."""
-    level, now = Fraction(start), Fraction(0)
-    b_on = drain_open = False
-    order = []
-    for _ in range(10):
-        rate = Fraction(rate_a) + (rate_b if b_on else 0) - (drain if drain_open else 0)
-        if rate <= 0:
-            raise Retry
-        candidates = [("full", (capacity - level) / rate)]
-        if not b_on:
-            candidates.append(("b_on", Fraction(b_on_at) - now))
-        if not drain_open:
-            candidates.append(("drain", (drain_level - level) / rate))
-        candidates = [(name, wait) for name, wait in candidates if wait >= 0]
-        name, wait = min(candidates, key=lambda pair: pair[1])
-        if sum(1 for _, other in candidates if other == wait) > 1:
-            raise Retry  # simultaneous events would make the wording ambiguous
-        level += rate * wait
-        now += wait
-        order.append(name)
-        if name == "full":
-            return now, order
-        if name == "b_on":
-            b_on = True
-        else:
-            drain_open = True
-    raise Retry
-
-
-def m03(rng: LCG):
-    capacity = rng.choice([2400, 3000, 3600, 4200])
-    start = rng.choice([200, 300, 360, 480])
-    rate_a = rng.choice([36, 40, 45, 48])
-    rate_b = rng.choice([24, 30, 36])
-    b_on_at = rng.choice([10, 12, 15, 18])
-    drain = rng.choice([12, 15, 18, 21])
-    drain_level = rng.choice([1200, 1500, 1800])
-    if drain_level >= capacity - 300:
-        raise Retry
-    time, order = _tank_time(capacity, start, rate_a, rate_b, b_on_at, drain, drain_level)
-    if order != ["b_on", "drain", "full"] or time.denominator != 1:
-        raise Retry
-    question = (
-        f"A water tank holds {comma(capacity)} liters and starts with {start} liters in it. Pump A adds "
-        f"{rate_a} liters per minute and runs the whole time. Pump B adds {rate_b} liters per minute but "
-        f"only switches on {b_on_at} minutes after the start, and then stays on. A drain removes "
-        f"{drain} liters per minute; it is closed at first, opens at the moment the water level first "
-        f"reaches {comma(drain_level)} liters, and stays open from then on. The tank is 3 meters tall. "
-        f"How many minutes after the start does the tank become completely full?"
-    )
-    return question, number(time)
-
-
-def m04(rng: LCG):
-    batches = rng.randint(9, 20)
-    servings = 8 * batches
-    milk_on_hand = rng.choice([250, 400, 600, 750])
-    eggs_on_hand = rng.choice([5, 7, 10])
-    milk_price = rng.choice([Fraction(129, 100), Fraction(149, 100), Fraction(179, 100)])
-    egg_price = rng.choice([Fraction(325, 100), Fraction(375, 100), Fraction(420, 100)])
-    milk_needed = 360 * batches - milk_on_hand
-    eggs_needed = 3 * batches - eggs_on_hand
-    if milk_needed % 1000 == 0 or eggs_needed % 12 == 0:
-        raise Retry
-    cartons_milk = -(-milk_needed // 1000)
-    cartons_eggs = -(-eggs_needed // 12)
-    total = cartons_milk * milk_price + cartons_eggs * egg_price
-    question = (
-        f"A recipe that makes 8 servings needs 1.5 cups of milk and 3 eggs. A caterer must make "
-        f"{servings} servings and scales the recipe exactly. Use 1 cup = 240 mL. The caterer already "
-        f"has {milk_on_hand} mL of milk and {eggs_on_hand} eggs. Milk is sold only in 1-liter cartons "
-        f"at ${money(milk_price)} each, and eggs only in cartons of 12 at ${money(egg_price)} each. The "
-        f"recipe also needs salt, which the caterer has plenty of. The caterer buys the smallest "
-        f"number of whole cartons of each that is enough. How many dollars does the caterer spend?"
-    )
-    return question, money(total)
-
-
-def m05(rng: LCG):
-    start = rng.randint(40, 90) * 10
-    arrive = rng.randint(10, 30) * 10
-    percent = rng.choice([20, 25, 40])
-    defective = rng.randint(12, 48)
-    returned = rng.randint(15, 60)
-    stock = Fraction(start)
-    for day in range(5):
-        stock += arrive
-        shipped = stock * percent / 100
-        if shipped.denominator != 1:
-            raise Retry
-        stock -= shipped
-        if day == 2:
-            stock -= defective
-    stock += returned
-    question = (
-        f"A warehouse has {start} units in stock before opening on Monday. On each of the five days "
-        f"Monday through Friday, the same thing happens: first a delivery of {arrive} units arrives, "
-        f"and then the warehouse ships out exactly {percent}% of the units it has on hand at that "
-        f"moment. On Wednesday, after that day's shipment has gone out, {defective} units are found "
-        f"to be defective and are thrown away. On Friday evening, after that day's shipment, "
-        f"{returned} units shipped earlier in the week are returned and put back in stock. The "
-        f"warehouse employs 14 people. How many units are in stock at the end of Friday?"
-    )
-    return question, number(stock)
-
-
-# ----------------------------------------------------------------------------- tier 2
-
-_FRACTION_WORDS = {Fraction(1, 2): "half", Fraction(1, 3): "one third", Fraction(1, 4): "one quarter",
-                   Fraction(1, 5): "one fifth", Fraction(2, 5): "two fifths"}
-
-
-def m06(rng: LCG):
-    fractions = [rng.choice(list(_FRACTION_WORDS)) for _ in range(3)]
-    extras = [rng.randint(3, 12) for _ in range(3)]
-    refund = rng.choice([10, 15, 20, 25])
-    start = rng.randint(30, 90) * 12
-    money_left = Fraction(start)
-    for part, extra in zip(fractions, extras):
-        money_left = money_left - money_left * part - extra
-        if money_left.denominator != 1 or money_left <= 20:
-            raise Retry
-    final = money_left + refund
-    # Independent check: invert the chain from the final amount.
-    back = final - refund
-    for part, extra in reversed(list(zip(fractions, extras))):
-        back = (back + extra) / (1 - part)
-    assert back == start
-    words = [_FRACTION_WORDS[part] for part in fractions]
-    question = (
-        f"Lena went shopping with a certain amount of money. At the first shop she spent {words[0]} "
-        f"of the money she had, plus ${extras[0]} more. At the second shop she spent {words[1]} of "
-        f"the money she had left at that point, plus ${extras[1]} more. At the third shop she spent "
-        f"{words[2]} of what she then had left, plus ${extras[2]} more. On the way home she was given "
-        f"a ${refund} refund for an item she had returned the week before. She arrived home with "
-        f"${number(final)}. How many dollars did she have when she set out?"
-    )
-    return question, number(start)
-
-
-def m07(rng: LCG):
-    distance = rng.randint(30, 60) * 10
-    freight_first = rng.choice([48, 54, 60, 66, 72])
-    freight_after = rng.choice([36, 40, 45, 50])
-    passenger = rng.choice([80, 90, 96, 100, 108])
-    delay = rng.choice([15, 20, 30, 40])
-    resume = Fraction(4, 3)                      # hours after 8:00 when the freight moves again
-    passenger_start = Fraction(delay, 60)
-    gap_at_resume = distance - freight_first - passenger * (resume - passenger_start)
-    if gap_at_resume <= 0:
-        raise Retry                              # they would meet before the freight resumes
-    meet = resume + gap_at_resume / (freight_after + passenger)
-    from_a = freight_first + freight_after * (meet - resume)
-    if from_a.denominator != 1:
-        raise Retry
-    assert from_a + passenger * (meet - passenger_start) == distance
-    question = (
-        f"Towns A and B are {distance} km apart on a straight railway. A freight train leaves A "
-        f"toward B at 8:00 at {freight_first} km/h. A passenger train leaves B toward A at "
-        f"8:{delay:02d} at a constant {passenger} km/h. After the freight train has been moving for "
-        f"exactly 1 hour, it stops for 20 minutes, and then continues toward B at {freight_after} km/h. "
-        f"How many kilometers from A are the two trains when they meet?"
-    )
-    return question, number(from_a)
-
-
-def m08(rng: LCG):
-    volume = rng.choice([60, 80, 100, 120])
-    strength = rng.choice([30, 40, 45, 60])
-    first_out = rng.choice([12, 15, 20, 24])
-    second_out = rng.choice([10, 16, 18, 25])
-    added_strength = rng.choice([70, 75, 80, 90])
-    if first_out >= volume or second_out >= volume:
-        raise Retry
-    acid = Fraction(volume * strength, 100)
-    acid -= acid * Fraction(first_out, volume)
-    acid -= acid * Fraction(second_out, volume)
-    acid += Fraction(second_out * added_strength, 100)
-    answer = number(acid)
-    if "." not in answer:
-        raise Retry
-    question = (
-        f"A vat contains {volume} liters of a solution that is {strength}% acid by volume. First, "
-        f"{first_out} liters of the solution are drained off and replaced with {first_out} liters of "
-        f"pure water, and the vat is stirred until uniform. Then {second_out} liters of the new "
-        f"mixture are drained off and replaced with {second_out} liters of a solution that is "
-        f"{added_strength}% acid. How many liters of pure acid are in the vat at the end?"
-    )
-    return question, answer
-
-
-def m09(rng: LCG):
-    cal = rng.randint(7, 15)
-    past = rng.randint(2, cal - 3)
-    k1 = rng.randint(2, 4)
-    ahead = rng.randint(3, 9)
-    k2 = rng.randint(2, 3)
-    ana = k1 * (cal - past) + past
-    ben = k2 * (cal + ahead) - ahead
-    if not (cal < ana <= 70 and cal < ben <= 70) or ana == ben:
-        raise Retry
-    total = ana + ben + cal
-    solutions = [(a, b, c) for c in range(past + 1, 100) for a in [k1 * (c - past) + past]
-                 for b in [k2 * (c + ahead) - ahead] if a + b + c == total]
-    assert solutions == [(ana, ben, cal)]
-    times = {2: "twice", 3: "three times", 4: "four times"}
-    question = (
-        f"{past} years ago, Ana was {times[k1]} as old as Cal was then. {ahead} years from now, Ben "
-        f"will be {times[k2]} as old as Cal will be then. The sum of the current ages of Ana, Ben and "
-        f"Cal is {total}. How old is Ana now?"
-    )
-    return question, number(ana)
-
-
-def m10(rng: LCG):
-    a, b, c = rng.choice([(12, 18, 36), (10, 15, 30), (12, 24, 16), (15, 20, 12), (18, 24, 36), (20, 30, 12)])
-    together = rng.randint(2, 4)
-    second = rng.randint(1, 3)
-    done = together * (Fraction(1, a) + Fraction(1, b))
-    done += second * (Fraction(1, b) + Fraction(1, c))
-    if done >= 1:
-        raise Retry
-    last = (1 - done) / (Fraction(1, 2 * b) + Fraction(1, c))
-    total = together + second + last
-    if total.denominator != 1:
-        raise Retry
-    question = (
-        f"Working alone at a steady rate, crew A could pave a certain road in {a} days, crew B in "
-        f"{b} days, and crew C in {c} days. Crews A and B start the job together. After {together} "
-        f"full days, crew A leaves for good and crew C joins crew B. After {second} more full "
-        f"day{'s' if second != 1 else ''}, some of crew B's equipment fails, and from then on crew B "
-        f"works at half of its normal rate while crew C continues normally. How many days does the "
-        f"whole job take from start to finish?"
-    )
-    return question, number(total)
 
 
 # ----------------------------------------------------------------------------- tier 3
@@ -604,11 +317,403 @@ def m20(rng: LCG):
     return question, number(circle[0])
 
 
+# ----------------------------------------------------------------------------- tier 5
+
+def _bounded_ie(widths, total):
+    """Count y in the box [0, w_1] x ... x [0, w_k] with sum `total`, by inclusion-exclusion."""
+    k = len(widths)
+    count = 0
+    for mask in range(1 << k):
+        shift, sign = 0, 1
+        for i in range(k):
+            if mask >> i & 1:
+                shift += widths[i] + 1
+                sign = -sign
+        if total - shift >= 0:
+            count += sign * math.comb(total - shift + k - 1, k - 1)
+    return count
+
+
+def m01(rng: LCG):
+    lows = [rng.randint(0, 3) for _ in range(5)]
+    highs = [rng.randint(6, 15) for _ in range(5)]
+    total = rng.randint(25, 45)
+    # A: inclusion-exclusion over the upper bounds of y_i = x_i - l_i
+    spread = [hi - lo for lo, hi in zip(lows, highs)]
+    shifted = total - sum(lows)
+    count = _bounded_ie(spread, shifted) if shifted >= 0 else 0
+    # B: dynamic programming over the variables, tracking the running sum
+    ways = [1] + [0] * total
+    for lo, hi in zip(lows, highs):
+        nxt = [0] * (total + 1)
+        for s, w in enumerate(ways):
+            if w:
+                for x in range(lo, hi + 1):
+                    if s + x <= total:
+                        nxt[s + x] += w
+        ways = nxt
+    assert count == ways[total], (count, ways[total])
+    if count == 0:
+        raise Retry
+    bounds = "; ".join(f"{lo} <= x{i} <= {hi}" for i, (lo, hi) in enumerate(zip(lows, highs), start=1))
+    question = (
+        f"How many ordered 5-tuples of integers (x1, x2, x3, x4, x5) satisfy x1 + x2 + x3 + x4 + x5 = "
+        f"{total} and, for each i, the inclusive bounds {bounds}? Two tuples are different if they differ "
+        f"in at least one coordinate."
+    )
+    return question, number(count)
+
+
+def m02(rng: LCG):
+    sides = rng.choice([6, 8, 10])
+    target = rng.randint(15, 30)
+    # A: backward recursion for the expected number of further rolls from each running total
+    expect = [Fraction(0)] * (target + sides)
+    for t in range(target - 1, -1, -1):
+        expect[t] = 1 + sum((expect[t + f] for f in range(1, sides + 1)), Fraction(0)) / sides
+    mean = Fraction(expect[0])
+    # B: forward distribution of the number of rolls T, summing k * P(T = k)
+    alive = {0: Fraction(1)}
+    mean_check = Fraction(0)
+    for k in range(1, target + 1):
+        moved = defaultdict(Fraction)
+        for total, p in alive.items():
+            for f in range(1, sides + 1):
+                moved[total + f] += p / sides
+        mean_check += k * sum(p for total, p in moved.items() if total >= target)
+        alive = {total: p for total, p in moved.items() if total < target}
+    assert mean == mean_check, (mean, mean_check)
+    question = (
+        f"A fair {sides}-sided die has faces numbered 1 through {sides}. It is rolled again and again, "
+        f"and the running total is the sum of all rolls so far. Rolling stops as soon as the running "
+        f"total is at least {target}; that final roll is counted. What is the expected number of rolls? "
+        f"Write the answer as a fraction m/n in lowest terms and give the value of m + n."
+    )
+    return question, number(mean.numerator + mean.denominator)
+
+
+def _cycle_restricted(n: int) -> int:
+    """Permutations of n points with every cycle of length >= 3, by the cycle through element 1."""
+    table = [1] + [0] * n
+    for m in range(1, n + 1):
+        table[m] = sum(math.comb(m - 1, k - 1) * math.factorial(k - 1) * table[m - k]
+                       for k in range(3, m + 1))
+    return table[n]
+
+
+def _cycle_restricted_brute(n: int) -> int:
+    count = 0
+    for perm in itertools.permutations(range(n)):
+        seen = [False] * n
+        ok = True
+        for start in range(n):
+            if seen[start]:
+                continue
+            length, x = 0, start
+            while not seen[x]:
+                seen[x] = True
+                x = perm[x]
+                length += 1
+            if length < 3:
+                ok = False
+                break
+        count += ok
+    return count
+
+
+@lru_cache(maxsize=None)
+def _cycle_table_verified() -> bool:
+    for n in range(1, 9):
+        assert _cycle_restricted(n) == _cycle_restricted_brute(n), n
+    return True
+
+
+def m03(rng: LCG):
+    n = rng.randint(9, 12)
+    _cycle_table_verified()
+    count = _cycle_restricted(n)
+    question = (
+        f"How many permutations of the set {{1, 2, ..., {n}}} have no cycle of length 1 or 2? (A "
+        f"permutation p of the set has cycles: start at any element x, apply p repeatedly to get "
+        f"x, p(x), p(p(x)), ... until you return to x; the elements visited form one cycle. Fixed "
+        f"points count as cycles of length 1.)"
+    )
+    return question, number(count)
+
+
+_SMALL_PRIMES = [2, 3, 5, 7, 11, 13, 17, 19]
+
+
+def m04(rng: LCG):
+    count_primes = rng.choice([3, 4])
+    pool = list(_SMALL_PRIMES)
+    primes = []
+    for _ in range(count_primes):
+        p = rng.choice(pool)
+        pool.remove(p)
+        primes.append(p)
+    exps = [rng.randint(1, 4) for _ in primes]
+    n_value = math.prod(p ** e for p, e in zip(primes, exps))
+    if n_value > 10 ** 9:
+        raise Retry
+    m = rng.randint(5, 12)
+    r = rng.randint(0, m - 1)
+    # A: enumerate the divisors from the prime factorization
+    divs = [1]
+    for p, e in zip(primes, exps):
+        divs = [d * p ** j for d in divs for j in range(e + 1)]
+    total = sum(d for d in divs if d % m == r)
+    # B: trial division of every candidate up to sqrt(N)
+    brute = 0
+    for d in range(1, math.isqrt(n_value) + 1):
+        if n_value % d == 0:
+            for cand in {d, n_value // d}:
+                if cand % m == r:
+                    brute += cand
+    assert total == brute, (total, brute)
+    if total == 0:
+        raise Retry
+    question = (
+        f"Let N = {n_value}. Find the sum of all positive divisors d of N such that d leaves remainder "
+        f"{r} when divided by {m} (that is, d mod {m} = {r})."
+    )
+    return question, number(total)
+
+
+@lru_cache(maxsize=None)
+def _runs_dp(n: int, j: int, k: int) -> int:
+    """Binary strings of length n with exactly j ones and no block of k consecutive ones."""
+    dp = {(0, 0): 1}                    # (ones so far, length of the trailing run of ones) -> count
+    for _ in range(n):
+        nxt = defaultdict(int)
+        for (ones, run), c in dp.items():
+            nxt[(ones, 0)] += c
+            if ones < j and run + 1 < k:
+                nxt[(ones + 1, run + 1)] += c
+        dp = nxt
+    return sum(c for (ones, _), c in dp.items() if ones == j)
+
+
+@lru_cache(maxsize=None)
+def _runs_verified() -> bool:
+    for k in (3, 4):
+        for n in range(0, 15):
+            tally = [0] * (n + 1)
+            for bits in itertools.product("01", repeat=n):
+                s = "".join(bits)
+                if "1" * k not in s:
+                    tally[s.count("1")] += 1
+            for j in range(n + 1):
+                assert _runs_dp(n, j, k) == tally[j], (n, j, k)
+    return True
+
+
+def m05(rng: LCG):
+    n = rng.randint(20, 30)
+    j = rng.randint(n // 3, n // 2)
+    k = rng.choice([3, 4])
+    _runs_verified()
+    count = _runs_dp(n, j, k)
+    if count == 0:
+        raise Retry
+    question = (
+        f"How many binary strings (sequences of 0s and 1s) of length {n} contain exactly {j} ones and "
+        f"do not contain {k} consecutive 1s anywhere? (That is, there is no block of {k} adjacent "
+        f"positions that all hold a 1.)"
+    )
+    return question, number(count)
+
+
+def _solve_linear(matrix, rhs):
+    """Gaussian elimination over the rationals."""
+    size = len(rhs)
+    rows = [list(row) + [rhs[i]] for i, row in enumerate(matrix)]
+    for col in range(size):
+        pivot = next(r for r in range(col, size) if rows[r][col] != 0)
+        rows[col], rows[pivot] = rows[pivot], rows[col]
+        lead = rows[col][col]
+        rows[col] = [v / lead for v in rows[col]]
+        for r in range(size):
+            if r != col and rows[r][col] != 0:
+                factor = rows[r][col]
+                rows[r] = [a - factor * b for a, b in zip(rows[r], rows[col])]
+    return [rows[i][size] for i in range(size)]
+
+
+def m06(rng: LCG):
+    target = rng.randint(8, 15)
+    start = rng.randint(2, target - 2)
+    p = rng.choice([Fraction(2, 5), Fraction(3, 7), Fraction(4, 9), Fraction(3, 5)])
+    q = 1 - p
+    # A: closed form with r = q/p
+    r = q / p
+    closed = (r ** start - 1) / (r ** target - 1)
+    # B: solve x_i = p x_{i+1} + q x_{i-1} (1 <= i <= T-1) with x_0 = 0, x_T = 1
+    size = target - 1
+    matrix = [[Fraction(0)] * size for _ in range(size)]
+    rhs = [Fraction(0)] * size
+    for i in range(1, target):
+        row = i - 1
+        matrix[row][row] += 1
+        if i + 1 <= target - 1:
+            matrix[row][i] -= p
+        else:
+            rhs[row] += p
+        if i - 1 >= 1:
+            matrix[row][i - 2] -= q
+    solution = _solve_linear(matrix, rhs)
+    assert solution[start - 1] == closed, (solution[start - 1], closed)
+    question = (
+        f"A gambler starts with ${start}. In each round the gambler wins $1 with probability "
+        f"{p.numerator}/{p.denominator} and loses $1 with probability {q.numerator}/{q.denominator}, "
+        f"independently of all other rounds. Play stops as soon as the gambler's fortune reaches $0 "
+        f"or ${target}. What is the probability that play stops with the fortune at ${target}? Write "
+        f"the answer as a fraction m/n in lowest terms and give the value of m + n."
+    )
+    return question, number(closed.numerator + closed.denominator)
+
+
+def _digit_dp_no4_sum7(n: int) -> int:
+    """Count x in [0, n] with no digit 4 and decimal digit sum divisible by 7."""
+    ways = {(0, True): 1}               # (digit sum mod 7, still equal to the prefix of n) -> count
+    for d in map(int, str(n)):
+        nxt = defaultdict(int)
+        for (s, tight), c in ways.items():
+            top = d if tight else 9
+            for x in range(top + 1):
+                if x == 4:
+                    continue
+                nxt[((s + x) % 7, tight and x == top)] += c
+        ways = nxt
+    return sum(c for (s, _), c in ways.items() if s == 0)
+
+
+def m07(rng: LCG):
+    n = rng.randint(300000, 999999)
+    count = _digit_dp_no4_sum7(n) - 1  # the digit DP also counts 0, which is not in 1..N
+    brute = sum(1 for x in range(1, n + 1)
+                if "4" not in str(x) and sum(map(int, str(x))) % 7 == 0)
+    assert count == brute, (count, brute)
+    question = (
+        f"How many integers from 1 to {comma(n)} inclusive have a decimal digit sum that is divisible "
+        f"by 7 and contain no digit 4 anywhere in their decimal representation?"
+    )
+    return question, number(count)
+
+
+def _fill_column(row, occupied, outgoing, count, height, nxt):
+    """Fill one column top-down; `occupied` marks cells already covered from the left."""
+    if row == height:
+        nxt[outgoing] += count
+        return
+    if occupied >> row & 1:
+        _fill_column(row + 1, occupied, outgoing, count, height, nxt)
+        return
+    _fill_column(row + 1, occupied, outgoing | (1 << row), count, height, nxt)   # horizontal, into next column
+    if row + 1 < height and not (occupied >> (row + 1) & 1):
+        _fill_column(row + 2, occupied, outgoing, count, height, nxt)            # vertical pair
+
+
+def _domino_transfer(n: int, height: int = 4) -> int:
+    ways = {0: 1}
+    for _ in range(n):
+        nxt = defaultdict(int)
+        for incoming, count in ways.items():
+            _fill_column(0, incoming, 0, count, height, nxt)
+        ways = nxt
+    return ways.get(0, 0)
+
+
+def _domino_backtrack(n: int, height: int = 4) -> int:
+    full = (1 << (height * n)) - 1
+
+    @lru_cache(maxsize=None)
+    def go(filled: int) -> int:
+        if filled == full:
+            return 1
+        idx = (~filled & (filled + 1)).bit_length() - 1   # first empty cell in row-major order
+        row, col = divmod(idx, n)
+        total = 0
+        if col + 1 < n and not (filled >> (idx + 1) & 1):
+            total += go(filled | (1 << idx) | (1 << (idx + 1)))
+        if row + 1 < height and not (filled >> (idx + n) & 1):
+            total += go(filled | (1 << idx) | (1 << (idx + n)))
+        return total
+
+    return go(0)
+
+
+def m08(rng: LCG):
+    n = rng.randint(8, 14)
+    count = _domino_transfer(n)
+    assert count == _domino_backtrack(n), (count, _domino_backtrack(n))
+    question = (
+        f"A rectangle has 4 rows and {n} columns of unit squares. In how many ways can it be covered "
+        f"exactly, with no gaps and no overlaps, by 1-by-2 dominoes? (Each domino covers two "
+        f"edge-adjacent squares and nothing may stick out past the rectangle. Two coverings are "
+        f"different if some pair of squares is covered by a domino in one and not in the other.)"
+    )
+    return question, number(count)
+
+
+def _legendre_valuation(m: int, p: int) -> int:
+    total, power = 0, p
+    while power <= m:
+        total += m // power
+        power *= p
+    return total
+
+
+def m09(rng: LCG):
+    n = rng.randint(300, 900)
+    modulus = rng.choice([1000, 9973, 99991])
+    # A: direct computation
+    answer = math.comb(2 * n, n) % modulus
+    # B: C(2n, n) = product of p^(v_p((2n)!) - 2 v_p(n!)) over primes p <= 2n, reduced mod M
+    result = 1
+    for p in range(2, 2 * n + 1):
+        if all(p % q for q in range(2, math.isqrt(p) + 1)):
+            exponent = _legendre_valuation(2 * n, p) - 2 * _legendre_valuation(n, p)
+            result = result * pow(p, exponent, modulus) % modulus
+    assert result == answer, (result, answer)
+    question = (
+        f"What is the remainder when the binomial coefficient C({2 * n}, {n}) is divided by {modulus}? "
+        f"(C(a, b) is the number of ways to choose b items from a items, equal to a! / (b! (a - b)!).)"
+    )
+    return question, number(answer)
+
+
+def m10(rng: LCG):
+    first = rng.randint(1950, 2000)
+    last = first + rng.randint(30, 80)
+    # A: the calendar library
+    count_a = sum(1 for y in range(first, last + 1) for m in range(1, 13)
+                  if datetime.date(y, m, 13).weekday() == 4)
+
+    # B: Zeller's congruence (h = 0 is Saturday, so Friday is h = 6)
+    def zeller_is_friday(year: int, month: int) -> bool:
+        m, k = month, year
+        if m < 3:
+            m += 12
+            k -= 1
+        j, kk = divmod(k, 100)
+        h = (13 + (13 * (m + 1)) // 5 + kk + kk // 4 + j // 4 + 5 * j) % 7
+        return h == 6
+
+    count_b = sum(1 for y in range(first, last + 1) for m in range(1, 13) if zeller_is_friday(y, m))
+    assert count_a == count_b, (count_a, count_b)
+    question = (
+        f"Consider every calendar month from January {first} through December {last}, inclusive, in the "
+        f"Gregorian calendar. How many of these months have their 13th day fall on a Friday?"
+    )
+    return question, number(count_a)
+
+
 PROBLEMS = [
-    (m01, 1, "tiered pricing"), (m02, 1, "overtime pay"), (m03, 1, "piecewise rates"),
-    (m04, 1, "scaling and units"), (m05, 1, "sequential percentages"),
-    (m06, 2, "work backwards"), (m07, 2, "relative motion"), (m08, 2, "mixtures"),
-    (m09, 2, "linear system"), (m10, 2, "work rates"),
+    (m01, 5, "bounded compositions"), (m02, 5, "dice expectation"), (m03, 5, "cycle-restricted permutations"),
+    (m04, 5, "divisor residue sums"), (m05, 5, "runs-restricted binary strings"), (m06, 5, "gambler's ruin"),
+    (m07, 5, "digit constraints"), (m08, 5, "domino tilings"), (m09, 5, "central binomial residue"),
+    (m10, 5, "Friday the 13th"),
     (m11, 3, "inclusion-exclusion"), (m12, 3, "constrained arrangements"), (m13, 3, "lattice paths"),
     (m14, 3, "modular arithmetic"), (m15, 3, "digit counting"),
     (m16, 4, "probability"), (m17, 4, "iterated process"), (m18, 4, "clock arithmetic"),

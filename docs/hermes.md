@@ -58,7 +58,7 @@ HERMES_PYTHON="/absolute/path/to/hermes-agent/venv/bin/python"
 ```
 
 To pin the release without a source checkout, install
-`git+https://github.com/vcruz305/sixcat-eval.git@v0.8.3` into that same environment.
+`git+https://github.com/vcruz305/sixcat-eval.git@v0.9.0` into that same environment.
 The [project-local Hermes skill](../.hermes/skills/sixcat-eval/SKILL.md) remains
 available: start Hermes in the checkout and trust its project skills with
 `hermes skills trust`. The old `scripts/hermes_runner.py` entry point remains

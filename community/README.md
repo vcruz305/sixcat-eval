@@ -1,4 +1,4 @@
-# Community Results (unreleased on main)
+# Community Results
 
 One complete standard run, one explicitly approved public JSON, one generated
 README entry. No evaluation rerun is needed to contribute. The main table is
@@ -21,6 +21,10 @@ manual export or submission. Hermes handles its own conversational confirmation.
 GitHub login is not required to evaluate a model.
 
 ## Commands
+
+Community Results accept complete `challenge-v1` runs only. Since v0.9.0 the
+default selection is `challenge-v2`, so run with `--profile challenge-v1` for a
+result you intend to submit.
 
 ```bash
 # Offline: inspect the exact public copy. Existing route hints fill known values.

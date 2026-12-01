@@ -23,9 +23,20 @@ Selection was done in two steps, and the second step was manual:
    from its distractors, garbled text, or a dependency on a specific textbook
    were dropped. The twenty question ids kept are listed in SELECTED below.
 
+3. Hardening (second release of v2). The first twenty proved too easy for a
+   current Qwen3.8-family model (19/20 passed in every run), so twelve
+   of them, the ones with the smallest accuracy gap that the model passed 3/3,
+   were replaced from a stricter band (`--band-hard`): 5%-30% of all runs and
+   10%-40% of the strong runs correct, same gap, frontier and text filters.
+   The top 80 by gap were each answered three times by that model; candidates
+   it missed at least once were reviewed by hand with the step-2 rules (keys
+   re-derived, numeric keys recomputed), and twelve of the thirteen that
+   survived review were kept. The eight original items kept are listed first.
+
     python tools/select_v2_knowledge.py /path/to/MMLU-Pro            # rewrite
     python tools/select_v2_knowledge.py /path/to/MMLU-Pro --check    # compare
     python tools/select_v2_knowledge.py /path/to/MMLU-Pro --band     # list step-1 candidates
+    python tools/select_v2_knowledge.py /path/to/MMLU-Pro --band-hard  # list step-3 candidates
 
 Options are shown to the model in their published order (answer positions are
 already spread across A-J, and some options refer to other options by letter).
@@ -44,8 +55,8 @@ OUT = Path(__file__).resolve().parents[1] / "sixcat" / "data" / "v2_knowledge.js
 FRONTIER = "gemini-3.1-pro_5-shots"
 
 SELECTED = [
-    "688", "5118", "1510", "1404", "1895", "4608", "4444", "10223", "10297", "10092",
-    "6255", "6605", "6348", "3404", "7372", "10687", "10656", "7510", "10856", "2333",
+    "688", "5118", "1510", "1404", "4608", "4444", "7510", "10856",
+    "2441", "1829", "6496", "10868", "5603", "4614", "10567", "7562", "1560", "11761", "577", "10374",
 ]
 
 
@@ -73,7 +84,7 @@ def options_of(row: dict) -> list[str]:
     return ast.literal_eval(options) if isinstance(options, str) else list(options)
 
 
-def band(questions, matrix) -> list[dict]:
+def band(questions, matrix, hard: bool = False) -> list[dict]:
     models = sorted({model for row in matrix.values() for model in row})
     accuracy = {m: statistics.mean(1.0 if row.get(m) else 0.0 for row in matrix.values() if m in row)
                 for m in models}
@@ -97,7 +108,9 @@ def band(questions, matrix) -> list[dict]:
         p_all = len(right) / len(others)
         p_strong = statistics.mean(1.0 if row.get(m) else 0.0 for m in strong if m in row)
         gap = statistics.mean(right) - statistics.mean(wrong)
-        if 0.10 <= p_all <= 0.40 and 0.25 <= p_strong <= 0.70 and gap >= 0.15:
+        in_band = (0.05 <= p_all <= 0.30 and 0.10 <= p_strong <= 0.40) if hard else \
+            (0.10 <= p_all <= 0.40 and 0.25 <= p_strong <= 0.70)
+        if in_band and gap >= 0.15:
             out.append({"question_id": qid, "category": record["category"], "p_all": round(p_all, 3),
                         "p_strong": round(p_strong, 3), "gap": round(gap, 3)})
     return sorted(out, key=lambda item: -item["gap"])
@@ -121,10 +134,11 @@ def main(argv=None) -> int:
     parser.add_argument("mmlu_pro", type=Path, help="path to a checkout of TIGER-AI-Lab/MMLU-Pro")
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--band", action="store_true", help="print the step-1 candidate list and exit")
+    parser.add_argument("--band-hard", action="store_true", help="print the step-3 (stricter) candidate list and exit")
     args = parser.parse_args(argv)
     questions, matrix = load(args.mmlu_pro)
-    if args.band:
-        candidates = band(questions, matrix)
+    if args.band or args.band_hard:
+        candidates = band(questions, matrix, hard=args.band_hard)
         chosen = {item["question_id"] for item in candidates} & set(SELECTED)
         print(json.dumps(candidates, indent=1))
         print(f"{len(candidates)} candidates; {len(chosen)}/{len(SELECTED)} selected ids are in the band", file=sys.stderr)

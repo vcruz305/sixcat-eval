@@ -179,72 +179,109 @@ problem(
 # ----------------------------------------------------------------------------- 02
 
 
-def _brute_longest_balanced(s):
-    best = 0
-    for i in range(len(s)):
-        a = b = c = 0
-        for j in range(i, len(s)):
-            ch = s[j]
-            a += ch == "a"
-            b += ch == "b"
-            c += ch == "c"
-            if a == b == c:
-                best = max(best, j - i + 1)
-    return best
+def _brute_ways(expr):
+    values, ops = expr[0::2], expr[1::2]
+
+    def all_values(lo, hi):
+        if hi - lo == 1:
+            return [values[lo] == "T"]
+        out = []
+        for k in range(lo + 1, hi):
+            op = ops[k - 1]
+            for left in all_values(lo, k):
+                for right in all_values(k, hi):
+                    if op == "&":
+                        out.append(left and right)
+                    elif op == "|":
+                        out.append(left or right)
+                    else:
+                        out.append(left != right)
+        return out
+
+    return sum(all_values(0, len(values))) % 1_000_000_007
+
+
+def _fuzz_ways(nxt):
+    count = 1 + nxt(8)
+    parts = []
+    for i in range(count):
+        parts.append("TF"[nxt(2)])
+        if i < count - 1:
+            parts.append("&|^"[nxt(3)])
+    return ("".join(parts),)
 
 
 problem(
-    task_id="sixcat-v2/02", entry="longest_balanced",
+    task_id="sixcat-v2/02", entry="ways_true",
     prompt='''
-    def longest_balanced(s: str) -> int:
-        """Return the length of the longest contiguous substring of `s` that
-        contains equally many 'a', 'b' and 'c' characters.
+    def ways_true(expr: str) -> int:
+        """Return the number of ways to fully parenthesize `expr` so that it
+        evaluates to True, reported modulo 1000000007.
 
-        `s` consists only of the characters 'a', 'b' and 'c' and may be empty.
-        The empty substring is balanced, so the answer is at least 0.
-        `s` can be up to 200,000 characters long, so a quadratic scan is too slow.
+        `expr` has no spaces. It alternates operands and operators, starting and
+        ending with an operand: each operand is 'T' or 'F' and each operator is
+        '&' (and), '|' (or) or '^' (exclusive or). It has at most 150 operands.
+        Two parenthesizations are different if they group the operands differently.
 
-        >>> longest_balanced("abc")
-        3
-        >>> longest_balanced("aabbc")
+        >>> ways_true("T|F")
+        1
+        >>> ways_true("T&F")
         0
-        >>> longest_balanced("aabcbcc")
-        6
-        >>> longest_balanced("ccabacb")
-        6
+        >>> ways_true("F^T")
+        1
+        >>> ways_true("T&F|T")
+        2
+        >>> ways_true("T|T|F")
+        2
         """
     ''',
     solution='''
-    def longest_balanced(s: str) -> int:
-        first = {(0, 0): -1}
-        ab = ac = 0
-        best = 0
-        for index, ch in enumerate(s):
-            if ch == "a":
-                ab += 1
-                ac += 1
-            elif ch == "b":
-                ab -= 1
+    def ways_true(expr: str) -> int:
+        MOD = 1_000_000_007
+        values = expr[0::2]
+        ops = expr[1::2]
+        m = len(values)
+        true = [[0] * m for _ in range(m)]
+        false = [[0] * m for _ in range(m)]
+        for i, ch in enumerate(values):
+            if ch == "T":
+                true[i][i] = 1
             else:
-                ac -= 1
-            key = (ab, ac)
-            if key in first:
-                best = max(best, index - first[key])
-            else:
-                first[key] = index
-        return best
+                false[i][i] = 1
+        for length in range(2, m + 1):
+            for i in range(m - length + 1):
+                j = i + length - 1
+                t_total = 0
+                f_total = 0
+                for k in range(i, j):
+                    op = ops[k]
+                    lt, lf = true[i][k], false[i][k]
+                    rt, rf = true[k + 1][j], false[k + 1][j]
+                    all_ways = (lt + lf) * (rt + rf)
+                    if op == "&":
+                        t = lt * rt
+                    elif op == "|":
+                        t = all_ways - lf * rf
+                    else:
+                        t = lt * rf + lf * rt
+                    t_total += t
+                    f_total += all_ways - t
+                true[i][j] = t_total % MOD
+                false[i][j] = f_total % MOD
+        return true[0][m - 1] % MOD
     ''',
-    cases=[("abc",), ("aabbc",), ("aabcbcc",), ("ccabacb",), ("",), ("a",), ("cba" * 5,), ("aaabbbccc",),
-           ("abcabcab",), ("bbbbbbb",), ("acbbca" + "a" * 4,), ("cabcabcabx".replace("x", "c"),)],
-    brute=_brute_longest_balanced,
-    fuzz=lambda nxt: ("".join("abc"[nxt(3)] for _ in range(nxt(30))),),
+    cases=[("T",), ("F",), ("T|F",), ("F&T",), ("T^T",), ("T&T&T",), ("F|F|F",), ("T^F^T",), ("F^T^T",),
+           ("T|F&T^F",), ("T&F|T&F|T",), ("T|T|T|T",), ("F^F^F^T",)],
+    brute=_brute_ways,
+    fuzz=_fuzz_ways,
     perf=['''
-    nxt = _rng(202)
-    args = ("".join("abc"[nxt(3)] for _ in range(200000)),)
-    ''', '''
-    args = ("a" * 70000 + "b" * 70000 + "c" * 60000,)
+    nxt = _rng(5505)
+    symbols = "".join("TF"[nxt(2)] for _ in range(150))
+    ops = "".join("&|^"[nxt(3)] for _ in range(149))
+    args = ("".join(symbols[i] + ops[i] for i in range(149)) + symbols[149],)
     '''],
 )
+
 
 # ----------------------------------------------------------------------------- 03
 
@@ -509,77 +546,82 @@ problem(
 
 # ----------------------------------------------------------------------------- 06
 
-
-def _brute_sjf(tasks):
-    remaining = set(range(len(tasks)))
-    now, order = 0, []
-    while remaining:
-        ready = [i for i in remaining if tasks[i][0] <= now]
-        if not ready:
-            now = min(tasks[i][0] for i in remaining)
-            continue
-        pick = min(ready, key=lambda i: (tasks[i][1], i))
-        order.append(pick)
-        remaining.discard(pick)
-        now += tasks[pick][1]
-    return order
+def _brute_pal(s):
+    found = set()
+    for mask in range(1, 1 << len(s)):
+        piece = "".join(s[i] for i in range(len(s)) if mask >> i & 1)
+        if piece == piece[::-1]:
+            found.add(piece)
+    return len(found) % 1_000_000_007
 
 
 problem(
-    task_id="sixcat-v2/06", entry="run_order",
+    task_id="sixcat-v2/06", entry="count_pal_subseq",
     prompt='''
-    def run_order(tasks: list) -> list:
-        """A single machine runs tasks one at a time and never interrupts a task.
-        `tasks[i] = (release, duration)`: task i may start at time `release` or
-        later and then runs for `duration` time units (both integers,
-        release >= 0, duration >= 1).
+    def count_pal_subseq(s: str) -> int:
+        """Return how many DISTINCT non-empty palindromic subsequences the string
+        `s` has, reported modulo 1000000007.
 
-        Whenever the machine is free it immediately starts, among the tasks
-        already released (release <= current time) and not yet run, the one with
-        the smallest duration; ties are broken by the smaller index. If no task
-        has been released yet, the machine waits until the next release time.
-        The machine is first free at time 0.
+        A subsequence keeps the characters of `s` in their original order but need
+        not be contiguous. Two subsequences count as the same if they spell the same
+        string. `s` contains only the letters 'a', 'b', 'c' and 'd' and has at most
+        1000 characters. It may be empty, in which case the answer is 0.
 
-        Return the task indices in the order they run. There can be up to
-        100,000 tasks.
-
-        >>> run_order([(0, 5), (1, 2), (2, 1)])
-        [0, 2, 1]
-        >>> run_order([(3, 2), (3, 2), (0, 10)])
-        [2, 0, 1]
-        >>> run_order([(5, 1), (9, 1)])
-        [0, 1]
+        >>> count_pal_subseq("aa")
+        2
+        >>> count_pal_subseq("aba")
+        4
+        >>> count_pal_subseq("aabb")
+        4
+        >>> count_pal_subseq("aaaa")
+        4
+        >>> count_pal_subseq("")
+        0
         """
     ''',
     solution='''
-    import heapq
-
-
-    def run_order(tasks: list) -> list:
-        by_release = sorted(range(len(tasks)), key=lambda i: (tasks[i][0], i))
-        heap, order = [], []
-        now, pointer, total = 0, 0, len(tasks)
-        while len(order) < total:
-            while pointer < total and tasks[by_release[pointer]][0] <= now:
-                index = by_release[pointer]
-                heapq.heappush(heap, (tasks[index][1], index))
-                pointer += 1
-            if not heap:
-                now = tasks[by_release[pointer]][0]
-                continue
-            duration, index = heapq.heappop(heap)
-            order.append(index)
-            now += duration
-        return order
+    def count_pal_subseq(s: str) -> int:
+        MOD = 1_000_000_007
+        n = len(s)
+        if n == 0:
+            return 0
+        alphabet = sorted(set(s))
+        index = {ch: k for k, ch in enumerate(alphabet)}
+        codes = [index[ch] for ch in s]
+        sigma = len(alphabet)
+        rows = [None] * (n + 1)
+        first = [n] * sigma
+        for i in range(n - 1, -1, -1):
+            first[codes[i]] = i
+            row = [0] * n
+            last = [-1] * sigma
+            for j in range(i, n):
+                last[codes[j]] = j
+                total = 0
+                for c in range(sigma):
+                    l = first[c]
+                    if l > j:
+                        continue
+                    r = last[c]
+                    if l == r:
+                        total += 1
+                    elif l + 1 < r:
+                        total += 2 + rows[l + 1][r - 1]
+                    else:
+                        total += 2
+                row[j] = total % MOD
+            rows[i] = row
+        return rows[0][n - 1]
     ''',
-    cases=[([(0, 5), (1, 2), (2, 1)],), ([(3, 2), (3, 2), (0, 10)],), ([(5, 1), (9, 1)],), ([],),
-           ([(0, 1)],), ([(0, 3), (0, 3), (0, 3)],), ([(10, 4), (0, 2), (2, 9), (3, 1), (11, 1)],),
-           ([(4, 1), (4, 1), (0, 4), (1, 3), (100, 2), (8, 1)],), ([(7, 7), (0, 7), (7, 6), (14, 1)],)],
-    brute=_brute_sjf,
-    fuzz=lambda nxt: ([(nxt(15), 1 + nxt(6)) for _ in range(nxt(10))],),
+    cases=[("",), ("a",), ("aa",), ("ab",), ("aba",), ("abcd",), ("aaaa",), ("abab",), ("abcba",),
+           ("dcbaabcd",), ("aabbccdd",)],
+    brute=_brute_pal,
+    fuzz=lambda nxt: ("".join("abcd"[nxt(4)] for _ in range(nxt(12))),),
     perf=['''
-    nxt = _rng(606)
-    args = ([(nxt(400000), 1 + nxt(9)) for _ in range(100000)],)
+    nxt = _rng(9101)
+    args = ("".join("abcd"[nxt(4)] for _ in range(1000)),)
+    ''', '''
+    args = ("ab" * 500,)
     '''],
 )
 
@@ -724,86 +766,157 @@ problem(
 # ----------------------------------------------------------------------------- 09
 
 
-def _brute_coprime(n):
-    from math import gcd
-    return sum(1 for b in range(2, n + 1) for a in range(1, b) if gcd(a, b) == 1)
+def _brute_k_intervals(intervals, m):
+    import itertools
+    best = 0
+    for mask in range(1 << len(intervals)):
+        chosen = [intervals[i] for i in range(len(intervals)) if mask >> i & 1]
+        if len(chosen) > m:
+            continue
+        if any(a[0] < b[1] and b[0] < a[1] for a, b in itertools.combinations(chosen, 2)):
+            continue
+        best = max(best, sum(item[2] for item in chosen))
+    return best
+
+
+def _fuzz_k_intervals(nxt):
+    items = []
+    for _ in range(nxt(10)):
+        start = nxt(20)
+        items.append((start, start + 1 + nxt(8), nxt(26) - 5))
+    return (items, nxt(4))
 
 
 problem(
-    task_id="sixcat-v2/09", entry="count_coprime_pairs",
+    task_id="sixcat-v2/09", entry="best_k_intervals",
     prompt='''
-    def count_coprime_pairs(n: int) -> int:
-        """Return how many pairs of integers (a, b) with 1 <= a < b <= n have
-        greatest common divisor 1.
+    def best_k_intervals(intervals: list, m: int) -> int:
+        """Return the largest total weight of at most `m` of the given intervals
+        that are pairwise non-overlapping.
 
-        n is between 1 and 300,000, so checking every pair is far too slow.
+        `intervals` is a list of (start, end, weight) tuples of integers with
+        start < end. An interval covers the half-open range [start, end), so two
+        intervals that only touch (one ends exactly where the other starts) do not
+        overlap. Weights are integers and may be negative, so it can be better to
+        use fewer than `m` intervals. Choosing none gives 0. `m` is a non-negative
+        integer. There can be up to 3,000 intervals and m is at most 40.
 
-        >>> count_coprime_pairs(1)
-        0
-        >>> count_coprime_pairs(2)
-        1
-        >>> count_coprime_pairs(5)
+        >>> best_k_intervals([(1, 4, 5), (2, 6, 9), (4, 7, 6)], 1)
         9
-        >>> count_coprime_pairs(10)
-        31
+        >>> best_k_intervals([(1, 4, 5), (2, 6, 9), (4, 7, 6)], 2)
+        11
+        >>> best_k_intervals([(0, 3, -2), (3, 5, 4)], 2)
+        4
+        >>> best_k_intervals([(0, 2, 7), (1, 3, 8)], 0)
+        0
         """
     ''',
     solution='''
-    def count_coprime_pairs(n: int) -> int:
-        phi = list(range(n + 1))
-        for i in range(2, n + 1):
-            if phi[i] == i:
-                for multiple in range(i, n + 1, i):
-                    phi[multiple] -= phi[multiple] // i
-        return sum(phi[2:])
+    def best_k_intervals(intervals: list, m: int) -> int:
+        import bisect
+        ordered = sorted(intervals, key=lambda item: item[1])
+        ends = [item[1] for item in ordered]
+        n = len(ordered)
+        best = [[0] * (m + 1) for _ in range(n + 1)]
+        for index, (start, end, weight) in enumerate(ordered):
+            fits = bisect.bisect_right(ends, start, 0, index)
+            prev_row, before, row = best[index], best[fits], best[index + 1]
+            for t in range(1, m + 1):
+                take = before[t - 1] + weight
+                row[t] = take if take > prev_row[t] else prev_row[t]
+        return best[n][m]
     ''',
-    cases=[(1,), (2,), (3,), (5,), (10,), (12,), (30,), (97,), (100,), (1000,)],
-    big=[(4096,), (30030,)],
-    brute=_brute_coprime,
-    fuzz=lambda nxt: (1 + nxt(70),),
+    cases=[([], 3), ([(0, 5, 10)], 0), ([(0, 5, -4)], 2), ([(0, 2, 1), (2, 4, 1), (4, 6, 1)], 2),
+           ([(0, 10, 3), (1, 2, 2), (3, 4, 2), (5, 6, 2)], 1), ([(0, 10, 3), (1, 2, 2), (3, 4, 2), (5, 6, 2)], 3),
+           ([(0, 3, 4), (1, 4, 5), (2, 5, 6), (3, 6, 7)], 2), ([(-5, -1, 2), (-2, 0, 9)], 4),
+           ([(7, 9, -1), (0, 3, -2), (3, 4, -3)], 5)],
+    brute=_brute_k_intervals,
+    fuzz=_fuzz_k_intervals,
     perf=['''
-    args = (300000,)
-    ''', '''
-    args = (299993,)
+    nxt = _rng(3303)
+    items = []
+    for _ in range(3000):
+        start = nxt(1000000)
+        items.append((start, start + 1 + nxt(5000), nxt(521) - 70))
+    args = (items, 40)
     '''],
 )
 
 # ----------------------------------------------------------------------------- 10
 
+
+def _brute_count_sum(nums, lo, hi):
+    count = 0
+    for i in range(len(nums)):
+        total = 0
+        for j in range(i, len(nums)):
+            total += nums[j]
+            if lo <= total <= hi:
+                count += 1
+    return count
+
+
+def _fuzz_count_sum(nxt):
+    nums = [nxt(13) - 6 for _ in range(nxt(26))]
+    lo = nxt(21) - 10
+    return (nums, lo, lo + nxt(12))
+
+
 problem(
-    task_id="sixcat-v2/10", entry="min_xor_pair",
+    task_id="sixcat-v2/10", entry="count_sum_in_range",
     prompt='''
-    def min_xor_pair(nums: list) -> int:
-        """Return the smallest value of nums[i] XOR nums[j] over all pairs of
-        different positions i < j.
+    def count_sum_in_range(nums: list, lo: int, hi: int) -> int:
+        """Return the number of non-empty contiguous subarrays of `nums` whose sum
+        s satisfies lo <= s <= hi.
 
-        `nums` holds at least two non-negative integers below 2**40 (values may
-        repeat) and can contain up to 200,000 of them, so trying every pair is
-        too slow.
+        `nums` holds integers and may contain negative values; it can be empty, in
+        which case the answer is 0. `lo` and `hi` are integers with lo <= hi. The
+        list can hold up to 100,000 values, so checking every subarray is too slow.
 
-        >>> min_xor_pair([1, 2, 3])
-        1
-        >>> min_xor_pair([8, 1, 6])
-        7
-        >>> min_xor_pair([5, 9, 5])
+        >>> count_sum_in_range([1, -1, 2], 0, 1)
+        3
+        >>> count_sum_in_range([2, 2, 2], 4, 4)
+        2
+        >>> count_sum_in_range([], 0, 5)
         0
-        >>> min_xor_pair([0, 16, 21, 28])
-        5
+        >>> count_sum_in_range([-3, 4, -1], -2, 2)
+        3
         """
     ''',
     solution='''
-    def min_xor_pair(nums: list) -> int:
-        ordered = sorted(nums)
-        return min(x ^ y for x, y in zip(ordered, ordered[1:]))
+    def count_sum_in_range(nums: list, lo: int, hi: int) -> int:
+        from bisect import bisect_left, bisect_right
+        from itertools import repeat
+
+        prefix = [0]
+        for value in nums:
+            prefix.append(prefix[-1] + value)
+        total = 0
+
+        def sorted_part(a, b):
+            # Returns the sorted prefix sums with indices in [a, b) and counts the
+            # pairs i < j, i in [a, mid) and j in [mid, b), with lo <= P[j] - P[i] <= hi.
+            nonlocal total
+            if b - a == 1:
+                return [prefix[a]]
+            mid = (a + b) // 2
+            left = sorted_part(a, mid)
+            right = sorted_part(mid, b)
+            high = sum(map(bisect_right, repeat(left), [y - lo for y in right]))
+            low = sum(map(bisect_left, repeat(left), [y - hi for y in right]))
+            total += high - low
+            return sorted(left + right)
+
+        sorted_part(0, len(prefix))
+        return total
     ''',
-    cases=[([1, 2, 3],), ([8, 1, 6],), ([5, 9, 5],), ([0, 16, 21, 28],), ([7, 0],), ([2 ** 40 - 1, 0],),
-           ([1024, 513, 255, 256],), ([12, 34, 56, 78, 90, 21, 43, 65, 87, 9],), ([3, 10, 5, 25, 2, 8],),
-           ([1 << i for i in range(20)],)],
-    brute=lambda nums: min(nums[i] ^ nums[j] for i in range(len(nums)) for j in range(i + 1, len(nums))),
-    fuzz=lambda nxt: ([nxt(1 << (3 + nxt(10))) for _ in range(2 + nxt(9))],),
+    cases=[([], 0, 0), ([5], 5, 5), ([5], 6, 9), ([1, -1, 2], 0, 1), ([2, 2, 2], 4, 4), ([0, 0, 0], 0, 0),
+           ([-3, 4, -1], -2, 2), ([1, 2, 3, 4, 5], 3, 9), ([-1, -2, -3], -100, -1), ([7, -7, 7, -7], -7, 0)],
+    brute=_brute_count_sum,
+    fuzz=_fuzz_count_sum,
     perf=['''
-    nxt = _rng(1010)
-    args = ([nxt(1 << 20) * (1 << 20) + nxt(1 << 20) for _ in range(200000)],)
+    nxt = _rng(4404)
+    args = ([nxt(2001) - 1000 for _ in range(100000)], -20000, 20000)
     '''],
 )
 
@@ -946,96 +1059,67 @@ problem(
 # ----------------------------------------------------------------------------- 12
 
 
-def _second_justify(words, width):
-    lines, i = [], 0
-    while i < len(words):
-        j, length = i, 0
-        while j < len(words) and length + len(words[j]) + (j - i) <= width:
-            length += len(words[j])
-            j += 1
-        row = words[i:j]
-        if j == len(words) or len(row) == 1:
-            lines.append(" ".join(row).ljust(width))
-        else:
-            gaps = len(row) - 1
-            base, extra = divmod(width - length, gaps)
-            pieces = []
-            for index, word in enumerate(row[:-1]):
-                pieces.append(word + " " * (base + (1 if index < extra else 0)))
-            lines.append("".join(pieces) + row[-1])
-        i = j
-    return lines
+def _brute_kth_pair(nums, k):
+    diffs = sorted(abs(nums[i] - nums[j]) for i in range(len(nums)) for j in range(i + 1, len(nums)))
+    return diffs[k - 1]
 
 
-def _fuzz_justify(nxt):
-    width = 4 + nxt(14)
-    words = ["".join("abcdefg"[nxt(7)] for _ in range(1 + nxt(min(width, 7)))) for _ in range(1 + nxt(12))]
-    return (words, width)
+def _fuzz_kth_pair(nxt):
+    n = 2 + nxt(11)
+    nums = [nxt(41) - 20 for _ in range(n)]
+    return (nums, 1 + nxt(n * (n - 1) // 2))
 
 
 problem(
-    task_id="sixcat-v2/12", entry="justify",
+    task_id="sixcat-v2/12", entry="kth_pair_distance",
     prompt='''
-    def justify(words: list, width: int) -> list:
-        """Format `words` into lines of exactly `width` characters, fully
-        justified, and return the list of lines.
+    def kth_pair_distance(nums: list, k: int) -> int:
+        """Return the k-th smallest value of |nums[i] - nums[j]| over all pairs of
+        positions i < j, counting equal distances separately (k is 1-indexed).
 
-        Rules:
-        * Pack words greedily: each line takes as many of the next words as fit
-          when consecutive words are separated by at least one space.
-        * Every line except the last, if it holds two or more words, is padded
-          with extra spaces between words so it is exactly `width` long. Spaces
-          are spread as evenly as possible; when they do not divide evenly, the
-          gaps further to the left get one more space than the gaps to the right.
-        * A line holding a single word, and the last line, are left-justified:
-          single spaces between words, then trailing spaces up to `width`.
+        `nums` holds at least two integers, which may repeat and may be negative,
+        with absolute values at most 10**6. 1 <= k <= n(n-1)/2 where n = len(nums).
+        There can be up to 100,000 values, so listing every pair is too slow.
 
-        `words` is non-empty; every word is non-empty, has no spaces and is at
-        most `width` characters long.
-
-        >>> justify(["This", "is", "an", "example", "of", "text", "justification."], 16)
-        ['This    is    an', 'example  of text', 'justification.  ']
-        >>> justify(["a", "b", "c", "d"], 3)
-        ['a b', 'c d']
-        >>> justify(["longword", "x"], 8)
-        ['longword', 'x       ']
+        >>> kth_pair_distance([1, 3, 6], 2)
+        3
+        >>> kth_pair_distance([4, 4, 9], 3)
+        5
+        >>> kth_pair_distance([10, -10, 0, 5], 4)
+        10
+        >>> kth_pair_distance([7, 7], 1)
+        0
         """
     ''',
     solution='''
-    def justify(words: list, width: int) -> list:
-        lines = []
-        row, letters = [], 0
-        for word in words:
-            if row and letters + len(row) + len(word) > width:
-                lines.append((row, letters))
-                row, letters = [], 0
-            row.append(word)
-            letters += len(word)
-        result = []
-        for line_words, line_letters in lines:
-            if len(line_words) == 1:
-                result.append(line_words[0] + " " * (width - line_letters))
-                continue
-            gaps = len(line_words) - 1
-            base, extra = divmod(width - line_letters, gaps)
-            text = ""
-            for index, word in enumerate(line_words):
-                text += word
-                if index < gaps:
-                    text += " " * (base + (1 if index < extra else 0))
-            result.append(text)
-        last = " ".join(row)
-        result.append(last + " " * (width - len(last)))
-        return result
+    def kth_pair_distance(nums: list, k: int) -> int:
+        from bisect import bisect_right
+        from itertools import repeat
+        arr = sorted(nums)
+        n = len(arr)
+
+        def pairs_within(d):
+            return sum(map(bisect_right, repeat(arr), [x + d for x in arr])) - n * (n + 1) // 2
+
+        lo, hi = 0, arr[-1] - arr[0]
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if pairs_within(mid) >= k:
+                hi = mid
+            else:
+                lo = mid + 1
+        return lo
     ''',
-    cases=[(["This", "is", "an", "example", "of", "text", "justification."], 16), (["a", "b", "c", "d"], 3),
-           (["longword", "x"], 8), (["solo"], 10), (["a"], 1),
-           (["What", "must", "be", "acknowledgment", "shall", "be"], 16),
-           (["Science", "is", "what", "we", "understand", "well", "enough", "to", "explain", "to", "a",
-             "computer.", "Art", "is", "everything", "else", "we", "do"], 20),
-           (["aa", "bb", "cc", "dd", "ee", "ff", "gg"], 11), (["x", "y", "z"], 20),
-           (["ab", "cd", "efgh", "i", "jklmno", "p", "q"], 6), (["one", "two", "three", "four"], 9)],
-    brute=_second_justify, fuzz=_fuzz_justify,
+    cases=[([1, 3], 1), ([1, 3, 6], 1), ([1, 3, 6], 2), ([1, 3, 6], 3), ([0, 0, 0, 0], 6), ([5, -5], 1),
+           ([10, -10, 0, 5], 4), ([1, 2, 4, 8, 16], 7), ([-1000000, 1000000, 0], 2),
+           ([3, 3, 3, 9, 9], 10)],
+    brute=_brute_kth_pair,
+    fuzz=_fuzz_kth_pair,
+    perf=['''
+    nxt = _rng(7707)
+    nums = [nxt(2000001) - 1000000 for _ in range(100000)]
+    args = (nums, 1 + nxt(100000 * 99999 // 2))
+    '''],
 )
 
 # ----------------------------------------------------------------------------- 13
@@ -1130,141 +1214,169 @@ problem(
 # ----------------------------------------------------------------------------- 14
 
 
-def _brute_jobs(jobs):
-    best = 0
-    for mask in range(1 << len(jobs)):
-        chosen = sorted(jobs[i] for i in range(len(jobs)) if mask >> i & 1)
-        if all(chosen[i][1] <= chosen[i + 1][0] for i in range(len(chosen) - 1)):
-            best = max(best, sum(job[2] for job in chosen))
-    return best
+def _brute_adjacent(s, t):
+    from collections import deque
+    if s == t:
+        return 0
+    dist = {s: 0}
+    queue = deque([s])
+    while queue:
+        cur = queue.popleft()
+        for i in range(len(cur) - 1):
+            swapped = cur[:i] + cur[i + 1] + cur[i] + cur[i + 2:]
+            if swapped not in dist:
+                dist[swapped] = dist[cur] + 1
+                if swapped == t:
+                    return dist[swapped]
+                queue.append(swapped)
+    return -1
 
 
-def _fuzz_jobs(nxt):
-    jobs = []
-    for _ in range(nxt(10)):
-        start = nxt(20)
-        jobs.append((start, start + 1 + nxt(8), 1 + nxt(30)))
-    return (jobs,)
+def _fuzz_adjacent(nxt):
+    letters = ["abc"[nxt(3)] for _ in range(nxt(8))]
+    shuffled = list(letters)
+    for i in range(len(shuffled) - 1, 0, -1):
+        j = nxt(i + 1)
+        shuffled[i], shuffled[j] = shuffled[j], shuffled[i]
+    return ("".join(letters), "".join(shuffled))
 
 
 problem(
-    task_id="sixcat-v2/14", entry="max_profit",
+    task_id="sixcat-v2/14", entry="min_adjacent_swaps",
     prompt='''
-    def max_profit(jobs: list) -> int:
-        """Each job is (start, end, profit) with integers start < end and
-        profit >= 1. A job occupies the half-open time interval [start, end),
-        so a job may begin exactly when another one ends.
+    def min_adjacent_swaps(s: str, t: str) -> int:
+        """Return the fewest swaps of two ADJACENT characters needed to turn `s`
+        into `t`.
 
-        Return the largest total profit of a set of jobs in which no two jobs
-        overlap in time. The answer for an empty list is 0. There can be up to
-        100,000 jobs with times below 2 * 10**9.
+        `s` and `t` are anagrams of each other: they contain the same lowercase
+        letters with the same multiplicities, and letters may repeat. Each swap
+        exchanges the characters at two neighbouring positions. The string can be
+        up to 100,000 characters long, so simulating swaps one at a time is too slow.
 
-        >>> max_profit([(1, 3, 50), (2, 5, 20), (3, 6, 70), (6, 19, 100)])
-        220
-        >>> max_profit([(0, 10, 5), (0, 5, 3), (5, 10, 3)])
-        6
-        >>> max_profit([(1, 4, 9), (2, 3, 4), (3, 5, 4)])
-        9
+        >>> min_adjacent_swaps("abc", "cba")
+        3
+        >>> min_adjacent_swaps("aabb", "bbaa")
+        4
+        >>> min_adjacent_swaps("abcab", "bbaac")
+        5
+        >>> min_adjacent_swaps("ab", "ab")
+        0
         """
     ''',
     solution='''
-    import bisect
-
-
-    def max_profit(jobs: list) -> int:
-        ordered = sorted(jobs, key=lambda job: job[1])
-        ends = [job[1] for job in ordered]
-        best = [0] * (len(ordered) + 1)
-        for index, (start, end, profit) in enumerate(ordered):
-            fits = bisect.bisect_right(ends, start, 0, index)
-            take = best[fits] + profit
-            best[index + 1] = take if take > best[index] else best[index]
-        return best[-1]
+    def min_adjacent_swaps(s: str, t: str) -> int:
+        positions = {}
+        for index, ch in enumerate(t):
+            positions.setdefault(ch, []).append(index)
+        cursor = {}
+        perm = []
+        for ch in s:
+            k = cursor.get(ch, 0)
+            cursor[ch] = k + 1
+            perm.append(positions[ch][k])
+        n = len(perm)
+        tree = [0] * (n + 1)
+        inversions = 0
+        for seen, value in enumerate(perm):
+            x = value + 1
+            count = 0
+            while x > 0:
+                count += tree[x]
+                x -= x & -x
+            inversions += seen - count
+            x = value + 1
+            while x <= n:
+                tree[x] += 1
+                x += x & -x
+        return inversions
     ''',
-    cases=[([(1, 3, 50), (2, 5, 20), (3, 6, 70), (6, 19, 100)],), ([(0, 10, 5), (0, 5, 3), (5, 10, 3)],),
-           ([(1, 4, 9), (2, 3, 4), (3, 5, 4)],), ([],), ([(5, 6, 7)],),
-           ([(1, 2, 5), (1, 2, 6), (1, 2, 4)],), ([(1, 3, 5), (3, 5, 5), (5, 7, 5), (2, 6, 14)],),
-           ([(0, 1000000000, 1), (0, 1, 1), (1, 2, 1), (999999999, 1000000000, 1)],),
-           ([(4, 7, 10), (1, 5, 8), (6, 9, 8), (0, 2, 3), (8, 10, 6), (2, 4, 4)],)],
-    brute=_brute_jobs, fuzz=_fuzz_jobs,
+    cases=[("", ""), ("a", "a"), ("ab", "ba"), ("abc", "cba"), ("aabb", "bbaa"), ("abcab", "bbaac"),
+           ("aaaa", "aaaa"), ("abcd", "dcba"), ("aabbcc", "ccbbaa"), ("cabbaa", "aabbac")],
+    brute=_brute_adjacent,
+    fuzz=_fuzz_adjacent,
     perf=['''
-    nxt = _rng(1414)
-    jobs = []
-    for _ in range(100000):
-        start = nxt(1000000000)
-        jobs.append((start, start + 1 + nxt(20000), 1 + nxt(1000)))
-    args = (jobs,)
+    nxt = _rng(6606)
+    s = ["abcd"[nxt(4)] for _ in range(100000)]
+    t = list(s)
+    for i in range(len(t) - 1, 0, -1):
+        j = nxt(i + 1)
+        t[i], t[j] = t[j], t[i]
+    args = ("".join(s), "".join(t))
     '''],
 )
 
 # ----------------------------------------------------------------------------- 15
 
 
-def _brute_kth(s, k):
-    ordered = sorted(set(itertools.permutations(s)))
-    return "".join(ordered[k - 1]) if 1 <= k <= len(ordered) else ""
+def _brute_min_window(s, t):
+    from collections import Counter
+    need = Counter(t)
+    for width in range(1, len(s) + 1):
+        for start in range(len(s) - width + 1):
+            piece = s[start:start + width]
+            have = Counter(piece)
+            if all(have[ch] >= count for ch, count in need.items()):
+                return piece
+    return ""
 
 
 problem(
-    task_id="sixcat-v2/15", entry="kth_arrangement",
+    task_id="sixcat-v2/15", entry="min_window",
     prompt='''
-    def kth_arrangement(s: str, k: int) -> str:
-        """Consider every distinct string that can be made by rearranging all
-        the characters of `s`, sorted in ascending lexicographic order (ordinary
-        Python string order). Return the k-th of them, counting from k = 1.
-        Return "" if there are fewer than k distinct arrangements.
+    def min_window(s: str, t: str) -> str:
+        """Return the shortest contiguous substring of `s` that contains, for every
+        character of `t`, at least as many copies of that character as `t` has.
+        If several substrings have the same shortest length, return the leftmost.
+        Return "" if no substring qualifies.
 
-        `s` has 1 to 30 lowercase letters, possibly with repeats, and
-        1 <= k <= 10**18, so the arrangements cannot be listed one by one.
+        `t` is non-empty. `s` may be empty and can be up to 200,000 characters
+        long. Characters are lowercase letters.
 
-        >>> kth_arrangement("abc", 4)
-        'bca'
-        >>> kth_arrangement("aab", 2)
-        'aba'
-        >>> kth_arrangement("aab", 4)
+        >>> min_window("xaybzcxyz", "abc")
+        'aybzc'
+        >>> min_window("abab", "ab")
+        'ab'
+        >>> min_window("aabbcc", "abc")
+        'abbc'
+        >>> min_window("aaa", "b")
         ''
-        >>> kth_arrangement("banana", 37)
-        'bnaaan'
         """
     ''',
     solution='''
-    from math import factorial
-
-
-    def kth_arrangement(s: str, k: int) -> str:
-        counts = {}
-        for ch in s:
-            counts[ch] = counts.get(ch, 0) + 1
-
-        def ways(total):
-            result = factorial(total)
-            for value in counts.values():
-                result //= factorial(value)
-            return result
-
-        if k > ways(len(s)):
-            return ""
-        out = []
-        for remaining in range(len(s), 0, -1):
-            for ch in sorted(counts):
-                if not counts[ch]:
-                    continue
-                counts[ch] -= 1
-                block = ways(remaining - 1)
-                if k <= block:
-                    out.append(ch)
-                    break
-                k -= block
-                counts[ch] += 1
-        return "".join(out)
+    def min_window(s: str, t: str) -> str:
+        need = {}
+        for ch in t:
+            need[ch] = need.get(ch, 0) + 1
+        missing = len(t)
+        left = 0
+        best_start, best_len = 0, None
+        for right, ch in enumerate(s):
+            if ch in need:
+                if need[ch] > 0:
+                    missing -= 1
+                need[ch] -= 1
+            while missing == 0:
+                width = right - left + 1
+                if best_len is None or width < best_len:
+                    best_start, best_len = left, width
+                out = s[left]
+                if out in need:
+                    need[out] += 1
+                    if need[out] > 0:
+                        missing += 1
+                left += 1
+        return "" if best_len is None else s[best_start:best_start + best_len]
     ''',
-    cases=[("abc", 4), ("aab", 2), ("aab", 4), ("banana", 37), ("a", 1), ("a", 2), ("zzzz", 1), ("zzzz", 2),
-           ("cba", 1), ("cba", 6), ("aabbcc", 90), ("aabbcc", 91), ("abcdefg", 5040), ("abcdefg", 2771)],
-    big=[("mississippi", 34650), ("mississippi", 34651), ("mississippi", 12345),
-         ("abcdefghijklmnopqrstuvwxyzabcd", 10 ** 18), ("aaaaaaaaaaaaaaabbbbbbbbbbbbbbb", 155117520),
-         ("aaaaaaaaaaaaaaabbbbbbbbbbbbbbb", 155117521), ("thequickbrownfoxjumpsoverlazyd", 987654321987654321)],
-    brute=_brute_kth,
-    fuzz=lambda nxt: ("".join("abc"[nxt(3)] for _ in range(1 + nxt(6))), 1 + nxt(140)),
+    cases=[("xaybzcxyz", "abc"), ("abab", "ab"), ("aabbcc", "abc"), ("aaa", "b"), ("", "a"), ("a", "a"),
+           ("aabbcc", "aab"), ("bbaacbbcaabb", "abc"), ("abcabc", "cba"), ("aaaaaaaa", "aaa"),
+           ("cbaxyzabc", "abcc")],
+    brute=_brute_min_window,
+    fuzz=lambda nxt: ("".join("abc"[nxt(3)] for _ in range(nxt(31))),
+                      "".join("abc"[nxt(3)] for _ in range(1 + nxt(4)))),
+    perf=['''
+    nxt = _rng(8808)
+    args = ("".join("abcd"[nxt(4)] for _ in range(200000)), "abcdd")
+    '''],
 )
 
 # ----------------------------------------------------------------------------- 16
@@ -1514,95 +1626,94 @@ problem(
 # ----------------------------------------------------------------------------- 19
 
 
-def _brute_install(deps):
-    need = {name: set(values) for name, values in deps.items()}
-    for values in deps.values():
-        for name in values:
-            need.setdefault(name, set())
-    order, done = [], set()
-    while len(order) < len(need):
-        ready = sorted(name for name in need if name not in done and need[name] <= done)
-        if not ready:
-            return []
-        order.append(ready[0])
-        done.add(ready[0])
-    return order
+def _brute_escape(grid, k):
+    from collections import deque
+    from itertools import combinations
+    rows, cols = len(grid), len(grid[0])
+    walls = [(r, c) for r in range(rows) for c in range(cols) if grid[r][c] == "#"]
+    best = -1
+    for size in range(min(k, len(walls)) + 1):
+        for combo in combinations(walls, size):
+            opened = set(combo)
+            dist = {(0, 0): 0}
+            queue = deque([(0, 0)])
+            while queue:
+                r, c = queue.popleft()
+                for nr, nc in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
+                    if 0 <= nr < rows and 0 <= nc < cols and (nr, nc) not in dist:
+                        if grid[nr][nc] == "." or (nr, nc) in opened:
+                            dist[(nr, nc)] = dist[(r, c)] + 1
+                            queue.append((nr, nc))
+            end = (rows - 1, cols - 1)
+            if end in dist and (best < 0 or dist[end] < best):
+                best = dist[end]
+    return best
 
 
-def _fuzz_install(nxt):
-    names = ["a", "b", "c", "d", "e", "f", "g"]
-    deps = {}
-    for _ in range(nxt(6)):
-        deps[names[nxt(7)]] = [names[nxt(7)] for _ in range(nxt(3))]
-    return (deps,)
+def _fuzz_escape(nxt):
+    rows, cols = 1 + nxt(5), 1 + nxt(5)
+    grid = [["#" if nxt(3) == 0 else "." for _ in range(cols)] for _ in range(rows)]
+    grid[0][0] = "."
+    grid[-1][-1] = "."
+    return (["".join(row) for row in grid], nxt(4))
 
 
 problem(
-    task_id="sixcat-v2/19", entry="install_order",
+    task_id="sixcat-v2/19", entry="escape_with_breaks",
     prompt='''
-    def install_order(deps: dict) -> list:
-        """`deps` maps a package name to the list of packages it depends on.
-        A package that appears only inside some dependency list (and not as a
-        key) is still a package; it simply has no dependencies. A dependency
-        list may contain repeats.
+    def escape_with_breaks(grid: list, k: int) -> int:
+        """Return the fewest moves needed to walk from the top-left cell to the
+        bottom-right cell of `grid`, moving one cell at a time up, down, left or
+        right, while stepping onto at most `k` wall cells in total.
 
-        Return a list containing every package exactly once, such that each
-        package comes after all of its dependencies. Build the list one package
-        at a time, always choosing the alphabetically smallest package (ordinary
-        Python string order) among those whose dependencies are all already in
-        the list. If the dependencies contain a cycle (including a package that
-        depends on itself), return an empty list.
+        `grid` is a non-empty list of equal-length strings. '.' is an open cell and
+        '#' is a wall. Every time you step onto a wall cell it counts once toward
+        the limit `k`. The start and end cells are always '.'. Return -1 if the
+        end cannot be reached within the limit. A 1 x 1 grid needs 0 moves.
+        `k` is a non-negative integer.
 
-        >>> install_order({"app": ["lib", "util"], "lib": ["core"], "util": ["core"]})
-        ['core', 'lib', 'util', 'app']
-        >>> install_order({"b": ["a"], "c": [], "a": []})
-        ['a', 'b', 'c']
-        >>> install_order({"x": ["y"], "y": ["x"]})
-        []
-        >>> install_order({})
-        []
+        >>> escape_with_breaks(["...", "...", "..."], 0)
+        4
+        >>> escape_with_breaks([".#.", "#..", "..."], 0)
+        -1
+        >>> escape_with_breaks([".#.", "#..", "..."], 1)
+        4
+        >>> escape_with_breaks(["."], 0)
+        0
         """
     ''',
     solution='''
-    import heapq
-
-
-    def install_order(deps: dict) -> list:
-        needs = {}
-        for name, values in deps.items():
-            needs.setdefault(name, set()).update(values)
-            for value in values:
-                needs.setdefault(value, set())
-        dependents = {name: [] for name in needs}
-        waiting = {}
-        for name, values in needs.items():
-            waiting[name] = len(values)
-            for value in values:
-                dependents[value].append(name)
-        ready = [name for name, count in waiting.items() if count == 0]
-        heapq.heapify(ready)
-        order = []
-        while ready:
-            name = heapq.heappop(ready)
-            order.append(name)
-            for other in dependents[name]:
-                waiting[other] -= 1
-                if waiting[other] == 0:
-                    heapq.heappush(ready, other)
-        return order if len(order) == len(needs) else []
+    def escape_with_breaks(grid: list, k: int) -> int:
+        from collections import deque
+        rows, cols = len(grid), len(grid[0])
+        seen = [[[False] * (k + 1) for _ in range(cols)] for _ in range(rows)]
+        seen[0][0][0] = True
+        queue = deque([(0, 0, 0, 0)])
+        while queue:
+            r, c, used, dist = queue.popleft()
+            if r == rows - 1 and c == cols - 1:
+                return dist
+            for nr, nc in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
+                if 0 <= nr < rows and 0 <= nc < cols:
+                    nused = used + (grid[nr][nc] == "#")
+                    if nused <= k and not seen[nr][nc][nused]:
+                        seen[nr][nc][nused] = True
+                        queue.append((nr, nc, nused, dist + 1))
+        return -1
     ''',
-    cases=[({"app": ["lib", "util"], "lib": ["core"], "util": ["core"]},), ({"b": ["a"], "c": [], "a": []},),
-           ({"x": ["y"], "y": ["x"]},), ({},), ({"solo": []},), ({"self": ["self"]},),
-           ({"z": ["a", "a", "m"], "m": ["a"]},), ({"d": ["c"], "c": ["b"], "b": ["a"], "e": []},),
-           ({"web": ["db", "cache"], "db": ["os"], "cache": ["os", "net"], "net": ["os"], "cli": ["os"]},),
-           ({"a": ["b"], "b": ["c"], "c": ["a"], "d": []},), ({"B": ["a"], "a": ["C"], "b": ["B"]},)],
-    brute=_brute_install, fuzz=_fuzz_install,
+    cases=[(["..."] * 3, 0), ([".#.", "#..", "..."], 0), ([".#.", "#..", "..."], 1), (["."], 0), ([".."], 0),
+           (["..#.", "#.#.", "...."], 0), (["..#.", "#.#.", "...."], 1), (["..", ".."], 5),
+           (["...#", "##.#", "...."], 1), (["...#", "##.#", "...."], 2), (["..##.", "#.#..", "..#.."], 3)],
+    brute=_brute_escape,
+    fuzz=_fuzz_escape,
     perf=['''
-    nxt = _rng(1919)
-    deps = {}
-    for i in range(1, 20000):
-        deps["p%05d" % i] = ["p%05d" % nxt(i) for _ in range(1 + nxt(3))]
-    args = (deps,)
+    nxt = _rng(2202)
+    grid = [["#" if nxt(100) < 28 else "." for _ in range(80)] for _ in range(80)]
+    grid[0][0] = "."
+    grid[79][79] = "."
+    args = (["".join(row) for row in grid], 6)
+    ''', '''
+    args = (["".join("#" if c == 40 and r % 3 else "." for c in range(80)) for r in range(80)], 6)
     '''],
 )
 
