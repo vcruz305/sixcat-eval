@@ -4,7 +4,7 @@
 
 **120 challenging questions. Six categories. One first-response score. A 30-minute budget.**
 
-[What it is](#what-it-is) · [How it works](#how-it-works) · [Historical results](#historical-results) · [Quick start](#quick-start) · [Usage and options](#usage-and-options) · [Documentation](#documentation) · [Contributing](#contributing) · [Attribution and license](#attribution-and-license) · [Release notes](RELEASE_NOTES.md)
+[What it is](#what-it-is) · [How it works](#how-it-works) · [Results (challenge-v2)](#results-challenge-v2) · [Historical results](#historical-results) · [Quick start](#quick-start) · [Usage and options](#usage-and-options) · [Documentation](#documentation) · [Contributing](#contributing) · [Attribution and license](#attribution-and-license) · [Release notes](RELEASE_NOTES.md)
 
 ## What it is
 
@@ -15,6 +15,24 @@ SixCat is a daily regression check for local models, quantizations and provider-
 ## How it works
 
 Standard mode runs 20 items in each category from the default `challenge-v2` selection; `--profile challenge-v1` runs the frozen original selection, with its hardest-first ordering within each category. Categories dispatch round-robin through one bounded concurrent pool so a time-limited run does not finish Knowledge and Math while never reaching Tools.
+
+## Results (challenge-v2)
+
+Default `v0.9.0` `challenge-v2` 120-item scores, sorted by overall, highest first. Every figure matches [Posted results](docs/posted-results.md) and its saved JSON summary under `docs/receipts/challenge-v2/`. These scores are **not comparable** with the historical `challenge-v1` table below.
+
+| date (PT) | model | overall | decode tok/s | precision | hardware / serving | weights (HF) | sixcat | n | post |
+|---|---|---:|---|---|---|---|---|---|---|
+| 2026-12-05 | Qwen4-35B-A3B (SAGE-REXL3 3.27bpw, t=1.0) ⓗ | 82.50 | 357.8 (eval 1-stream, 583K tok) | SAGE-REXL3 3.27bpw (15.55 GiB GPU + BF16 PLE host-mmap) + DFlash2 draft | 1x NVIDIA RTX 4090 (24 GB) · DFlash2 speculative decode, 67,584 ctx, 1 slot, eval concurrency 1 | [vcruz305/Qwen4-35B-A3B-SAGE-REXL3-3.27bpw](https://huggingface.co/vcruz305/Qwen4-35B-A3B-SAGE-REXL3-3.27bpw) · [RadixArk/Qwen4-35B-A3B-Dflash2](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2) · own | v0.9.0 challenge-v2 (vendor qwen3.8, thinking on, t=1.0, 64K budget) | 120 (99/120) | [recipe](https://github.com/vcruz305/Qwen4-35B-A3B-SAGE-EXL3-recipe) · [receipt](docs/receipts/challenge-v2/qwen4-35b-a3b-sage-rexl3-3.27bpw__rtx4090__20261205.json) |
+| 2026-12-05 | Qwen4-35B-A3B (SAGE-REXL3 4.65bpw, t=1.0) ⓗ | 79.17 | 167.4 aggregate (eval concurrency 8, 577K tok) | SAGE-REXL3 4.65bpw (21.81 GiB GPU + BF16 PLE host-mmap) + DFlash2 draft | 1x DGX Spark · DFlash2 speculative decode, 262K ctx, 8 slots, eval concurrency 8 (retry at 4) | [vcruz305/Qwen4-35B-A3B-SAGE-REXL3-4.65bpw](https://huggingface.co/vcruz305/Qwen4-35B-A3B-SAGE-REXL3-4.65bpw) · [RadixArk/Qwen4-35B-A3B-Dflash2](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2) · own | v0.9.0 challenge-v2 (vendor qwen3.8, thinking on, t=1.0, 64K budget) | 120 (95/120) | [recipe](https://github.com/vcruz305/Qwen4-35B-A3B-SAGE-EXL3-recipe) · [receipt](docs/receipts/challenge-v2/qwen4-35b-a3b-sage-rexl3-4.65bpw__dgx-spark__20261205.json) |
+
+Categories, same order:
+
+| model | knowledge | math | truth | instruct | code | tools |
+|---|---:|---:|---:|---:|---:|---:|
+| Qwen4-35B-A3B (SAGE-REXL3 3.27bpw, t=1.0) ⓗ | 85 | 95 | 70 | 80 | 80 | 85 |
+| Qwen4-35B-A3B (SAGE-REXL3 4.65bpw, t=1.0) ⓗ | 75 | 95 | 65 | 80 | 75 | 85 |
+
+- **ⓗ** Qwen4-35B-A3B SAGE-REXL3 `3.27bpw` (RTX 4090) and `4.65bpw` (DGX Spark) with upstream [RadixArk/Qwen4-35B-A3B-Dflash2](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2) draft, from the owner's Sixcat `v0.9.0` `challenge-v2` receipts (2026-12-05 PT; `--policy vendor --policy-family qwen3.8 --thinking on --seed 1 --max-minutes 0`, `t=1.0`, `top_p=0.95`, `top_k=20`, `65,536`-token budget on all 6 categories, local Code executed). All `120/120` items scored with `0` errors. `3.27bpw` completed in 27.1 min (`583,073` tok, `357.8 tok/s` session throughput; `2` truncations in thinking at `65,536` [1 math, 1 code], `4` loop failures [1 math, 3 code]). `4.65bpw` completed in 2 segments across 57.4 min (`576,824` tok, `167.4 tok/s` aggregate: 111 items at concurrency 8 plus 9 queue-timeout items via `--retry remaining` at concurrency 4; `2` code truncations in thinking at `65,536`, `5` loop failures [1 knowledge, 1 math, 3 code]). Paired across all 120 items: 88 both pass, 14 both fail, 11 `3.27`-only wins, 7 `4.65`-only wins (exact two-sided McNemar `p = 0.4807`, within single-seed `t=1.0` sampling variance).
 
 ## Historical results
 
