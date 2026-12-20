@@ -6,7 +6,7 @@
   "artifact_id": "vcruz305/METAMUSIL-1.5-SAGE-REXL3-4.38bpw@930005f+dflash2-4.00bpw@dece196+262k-q4-kv+64k",
   "weights_repo": "https://huggingface.co/vcruz305/METAMUSIL-1.5-SAGE-REXL3-4.38bpw",
   "draft_repo": "https://huggingface.co/vcruz305/Muse-Glimmer-1.5-30B-DFlash2-SAGE-REXL3-4.00bpw",
-  "recipe_repo": null,
+  "recipe_repo": "https://github.com/vcruz305/Meta-Muse-Glimmer-1.5-SAGE-REXL3-recipe",
   "hardware": "1x NVIDIA RTX 4090 (24 GB)",
   "serving_notes": "DFlash2 speculative decode (4.00bpw draft), Q4 KV, 262,144 ctx, 1 slot, eval concurrency 1, native template default reasoning strength (xhigh / 512)",
   "selection_profile": "challenge-v2",
