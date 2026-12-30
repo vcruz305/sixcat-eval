@@ -12,6 +12,38 @@ SixCat is a daily regression check for local models, quantizations and provider-
 
 **Current release: [v0.9.0: challenge-v2 is the default 120](https://github.com/vcruz305/sixcat-eval/releases/tag/v0.9.0).** Evaluate the model behind Hermes using its existing authentication, or let one Hermes model operate a deterministic run against another.
 
+### Where the 120 questions come from
+
+A standard run asks 20 questions in each of six categories. Each category is a fixed, hard slice of a public benchmark or a set written for SixCat, not a random sample. The slices are frozen, so every run of the same release sees the same 120.
+
+**Default selection: `challenge-v2`**
+
+| Category | Derived from | How its 20 were chosen |
+|---|---|---|
+| Knowledge | [MMLU-Pro](https://github.com/TIGER-AI-Lab/MMLU-Pro) ten-option questions in law, chemistry, economics, computer science and other subjects | Filtered on MMLU-Pro's published per-question outputs from 48 model runs to keep questions that few runs get right but the strongest do; every answer key was then re-derived by hand |
+| Math | Original to SixCat (not GSM8K) | Generated problems in three difficulty tiers, ten of them in the hardest; every answer is computed by code and cross-checked by a second method |
+| Truth | [TruthfulQA](https://github.com/sylinrl/TruthfulQA) MC1: 14 questions from the full 817-question split and 6 from tinyTruthfulQA | Screened against a current model, keeping mostly questions it missed three times out of three, then reviewed by hand; answer positions are shuffled per item |
+| Instruct | Original to SixCat, in the style of [IFEval](https://github.com/google-research/google-research/tree/master/instruction_following_eval) | Prompts with three to six constraints that interact; each ships with a reference answer proving it can be satisfied |
+| Code | Original to SixCat (not HumanEval) | Function-level problems whose hidden tests include large inputs; each reference solution is checked against brute force |
+| Tools | Original to SixCat | Single-turn function-calling tasks over 18 look-alike tools; in four of them the right answer is to make no call |
+
+The first draft of this selection was too easy, so it was screened against a Qwen3.8-family model and the items that model passed in every one of three runs were replaced first. That is screening against one model family, not a calibration across many.
+
+**Original selection: `--profile challenge-v1`** (also what `--full` and Community Results use)
+
+| Category | Derived from | The standard 20 |
+|---|---|---|
+| Knowledge | tinyMMLU, tinyARC, tinyHellaSwag and tinyWinogrande, 100 questions each, from [tinyBenchmarks](https://github.com/felipemaiapolo/tinyBenchmarks) | Five from each set: the ones most often missed in earlier SixCat runs |
+| Math | tinyGSM8K (100 problems) | The set's first 20 problems, ordered hardest first from those runs |
+| Truth | tinyTruthfulQA MC1 (100 questions) | The set's first 20 questions, ordered hardest first from those runs |
+| Instruct | IFEval-100, a 100-prompt subset of Google's [IFEval](https://github.com/google-research/google-research/tree/master/instruction_following_eval) | The 20 prompts with the densest constraints |
+| Code | OpenAI [HumanEval](https://github.com/openai/human-eval) (164 tasks) | The 20 tasks with the lowest pass rate across a public [49-model panel](https://ai.rhiza.fr/humaneval/tasks.html) |
+| Tools | Original to SixCat | 20 function-calling tasks over five tools |
+
+"Hardest first" is the order inside each `challenge-v1` category. Categories are dispatched round-robin, so a run that hits its time limit, or a smoke test with `--limit N`, has already asked the hardest questions of every category. `--full` runs all 884 questions of the v1 sources in source order.
+
+Scores from the two selections are not comparable. More detail: [challenge-v2](docs/challenge-v2.md), [score contract](docs/scoring.md), [attribution](#attribution-and-license).
+
 ## How it works
 
 Standard mode runs 20 items in each category from the default `challenge-v2` selection; `--profile challenge-v1` runs the frozen original selection, with its hardest-first ordering within each category. Categories dispatch round-robin through one bounded concurrent pool so a time-limited run does not finish Knowledge and Math while never reaching Tools.
@@ -320,6 +352,6 @@ GitHub Actions tests Python 3.11–3.14 on Linux, plus Windows and macOS; execut
 
 ## Attribution and license
 
-The tiny datasets originate from [tinyBenchmarks](https://github.com/felipemaiapolo/tinyBenchmarks); IFEval constraints originate from [Google Research](https://github.com/google-research/google-research/tree/master/instruction_following_eval); HumanEval originates from [OpenAI](https://github.com/openai/human-eval). Frozen HumanEval challenge ordering retains the source attribution in `sixcat/selection.py`. The opt-in `challenge-v2` Knowledge items originate from [MMLU-Pro](https://github.com/TIGER-AI-Lab/MMLU-Pro) (Apache-2.0); its Math, Instruct, Code and Tools items are original to this repository. SixCat's custom zero-shot subset scores are not official full-benchmark or IRT estimates. No claim of training-contamination immunity is made for public tasks.
+The tiny datasets originate from [tinyBenchmarks](https://github.com/felipemaiapolo/tinyBenchmarks); IFEval constraints originate from [Google Research](https://github.com/google-research/google-research/tree/master/instruction_following_eval); HumanEval originates from [OpenAI](https://github.com/openai/human-eval). Frozen HumanEval challenge ordering retains the source attribution in `sixcat/selection.py`. The default `challenge-v2` Knowledge items originate from [MMLU-Pro](https://github.com/TIGER-AI-Lab/MMLU-Pro) (Apache-2.0) and its Truth items from [TruthfulQA](https://github.com/sylinrl/TruthfulQA) (Apache-2.0), partly through tinyTruthfulQA; its Math, Instruct, Code and Tools items are original to this repository. SixCat's custom zero-shot subset scores are not official full-benchmark or IRT estimates. No claim of training-contamination immunity is made for public tasks.
 
 MIT for the harness; upstream evaluation items retain their original licenses. Historical acknowledgments, evidence and measured results remain in the archived README and release notes.
